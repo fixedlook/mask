@@ -43,7 +43,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   solid entry line, with a filled price tag. Labels sit just left of the price scale, exactly like TradingView.
   Take-profit and stop-loss brackets keep their green / red identity.
 - Click an order line (or its label) to select it: everything else dims, a ⊖ button cancels the order and the line
-  can be dragged up/down — it re-prices on the tick grid and the scale tag follows live.
+  can be dragged up/down — it re-prices on the tick grid, the scale tag follows live, and releasing commits the exact
+  drop point and un-dims the rest of the chart. Clicking the qty number on an order label opens an inline editor so
+  the order size can be changed on the spot.
 - The trading panel and the bottom panel are freely resizable by dragging their splitters — anywhere from a
   sliver down to **completely collapsed** (0 px, panel disappears, chart takes the whole window) up to almost the
   full viewport. Sizes persist in localStorage and re-clamp on window resize.
