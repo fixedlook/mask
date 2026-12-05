@@ -83,6 +83,8 @@ export default function App() {
   replayRef.current = replay;
   const [viewNonce, setViewNonce] = useState(0);
   const [followNonce, setFollowNonce] = useState(0);
+  const [rangeNonce, setRangeNonce] = useState(0);
+  const [rangeSeconds, setRangeSeconds] = useState(30 * 86400);
 
   // ---------- paper trading ----------
   const [balance, setBalance] = useState(DEFAULT_BALANCE);
@@ -828,6 +830,11 @@ export default function App() {
         lastPrice={panel.price}
         barChange={panel.change}
         importBusy={importBusy}
+        rangeSeconds={rangeSeconds}
+        onRange={(sec) => {
+          setRangeSeconds(sec);
+          setRangeNonce((v) => v + 1);
+        }}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -869,6 +876,9 @@ export default function App() {
             livePrice={livePrice}
             viewNonce={viewNonce}
             followNonce={followNonce}
+            currentTs={currentTs}
+            rangeNonce={rangeNonce}
+            rangeSeconds={rangeSeconds}
             magnet={magnet}
             locked={locked}
             onTimezoneClick={() => setTzMenuOpen((v) => !v)}

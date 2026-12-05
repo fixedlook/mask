@@ -2,7 +2,8 @@ export interface ChartSettings {
   // Appearance
   bg: string;
   gridColor: string;
-  showGrid: boolean;
+  showHorizontalGrid: boolean;
+  showVerticalGrid: boolean;
   showWatermark: boolean;
   crosshair: 'cross' | 'dot' | 'none';
   // Candles
@@ -39,17 +40,18 @@ export const TV_UP = '#089981';
 export const TV_DOWN = '#f23645';
 
 export const DEFAULT_SETTINGS: ChartSettings = {
-  bg: '#131722',
+  bg: '#000000',
   gridColor: '#1e222d',
-  showGrid: true,
+  showHorizontalGrid: false,
+  showVerticalGrid: true,
   showWatermark: true,
   crosshair: 'cross',
-  upColor: TV_UP,
-  downColor: TV_DOWN,
-  upWickColor: TV_UP,
-  downWickColor: TV_DOWN,
-  upBorderColor: TV_UP,
-  downBorderColor: TV_DOWN,
+  upColor: '#d1d4dc',
+  downColor: '#d1d4dc',
+  upWickColor: '#d1d4dc',
+  downWickColor: '#d1d4dc',
+  upBorderColor: '#d1d4dc',
+  downBorderColor: '#d1d4dc',
   showBody: true,
   showWicks: true,
   showBorders: false,
@@ -63,14 +65,14 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   showLegend: true,
   showCountdown: true,
   showTimezone: true,
-  showVolume: true,
+  showVolume: false,
   volumeUp: 'rgba(8,153,129,0.28)',
   volumeDown: 'rgba(242,54,69,0.28)',
   wheelMode: 'scroll',
   invertWheel: false,
 };
 
-const KEY = 'nq-chart-settings-v2';
+const KEY = 'nq-chart-settings-v3';
 
 export function loadSettings(): ChartSettings {
   try {
@@ -102,6 +104,8 @@ export const BG_PRESETS = [
 ];
 
 export const CANDLE_PRESETS = [
+  { up: '#d1d4dc', down: '#d1d4dc' },
+  { up: '#d1d4dc', down: '#787b86' },
   { up: '#089981', down: '#f23645' },
   { up: '#26a69a', down: '#ef5350' },
   { up: '#00bcd4', down: '#ff5252' },

@@ -23,6 +23,7 @@ import {
   formatTimeHHMM,
   formatTimeHHMMSS,
   getDateParts,
+  getUtcOffsetLabel,
   monthName,
 } from '../engine/format';
 
@@ -36,6 +37,15 @@ const MUTED = '#787b86';
 const BORDER = '#2a2e39';
 const BG = '#131722';
 const BLUE = '#2962ff';
+
+function isLight(hex: string): boolean {
+  const m = hex.replace('#', '');
+  if (m.length !== 6) return false;
+  const r = parseInt(m.slice(0, 2), 16);
+  const g = parseInt(m.slice(2, 4), 16);
+  const b = parseInt(m.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55;
+}
 
 export interface TVChartProps {
   bars1m: Candle[];
@@ -66,6 +76,9 @@ export interface TVChartProps {
   locked: boolean;
   onTimezoneClick: () => void;
   followNonce: number;
+  currentTs: number;
+  rangeNonce: number;
+  rangeSeconds: number;
 }
 
 interface View {
@@ -156,6 +169,9 @@ export default function TVChart(props: TVChartProps) {
     locked,
     onTimezoneClick,
     followNonce,
+    currentTs,
+    rangeNonce,
+    rangeSeconds,
   } = props;
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -295,6 +311,26 @@ export default function TVChart(props: TVChartProps) {
     setView({ start: len + 6 - count, end: len + 6 });
     followRef.current = true;
   }, [followNonce, candles.length]);
+
+  // Time-range zoom (1D / 5D / 1M … buttons in the toolbar)
+  const prevRangeNonce = useRef(rangeNonce);
+  useEffect(() => {
+    if (prevRangeNonce.current === rangeNonce) return;
+    prevRangeNonce.current = rangeNonce;
+    const len = candles.length;
+    if (len === 0) return;
+    const endT = candles[len - 1].time;
+    let idx = 0;
+    for (let i = len - 1; i >= 0; i--) {
+      if (candles[i].time <= endT - rangeSeconds) {
+        idx = i;
+        break;
+      }
+    }
+    const count = Math.max(MIN_BARS, len - idx);
+    setView({ start: len + 6 - count, end: len + 6 });
+    followRef.current = false;
+  }, [rangeNonce, rangeSeconds, candles]);
 
   // Escape / delete keys
   useEffect(() => {
@@ -530,6 +566,13 @@ export default function TVChart(props: TVChartProps) {
     const GRID = settings.gridColor;
     const UP = settings.upColor;
     const DOWN = settings.downColor;
+    const LIGHT = isLight(BG);
+    const AXIS_TEXT = LIGHT ? '#131722' : '#b2b5be';
+    const AXIS_MUTED = LIGHT ? '#5d606b' : '#787b86';
+    const AXIS_LINE = LIGHT ? '#e0e3eb' : '#2a2e39';
+    const TAG_BG = LIGHT ? '#e0e3eb' : '#363a45';
+    const TAG_FG = LIGHT ? '#131722' : '#fff';
+    const WATERMARK = LIGHT ? 'rgba(19,23,34,0.06)' : 'rgba(255,255,255,0.06)';
     if (w === 0 || h === 0) return;
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.floor(w * dpr);
@@ -542,6 +585,7 @@ export default function TVChart(props: TVChartProps) {
 
     const plotW = plot.w;
     const plotH = plot.h;
+    if (candles.length === 0) return;
 
     // Patch the live (in-progress) candle using the intra-bar tick path
     if (replayActive && bars1m.length > 0 && candles.length > 0) {
@@ -628,21 +672,21 @@ export default function TVChart(props: TVChartProps) {
     const priceStep = niceStep(settings.priceLabelSpacing / pxPerPoint, priceSteps);
     ctx.strokeStyle = GRID;
     ctx.lineWidth = 1;
-    ctx.fillStyle = MUTED;
+    ctx.fillStyle = AXIS_TEXT;
     ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
-    ctx.textAlign = 'left';
+    ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     const firstP = Math.ceil(bottomPrice / priceStep) * priceStep;
     for (let p = firstP; p <= topPrice; p += priceStep) {
       const y = Math.round(yFor(p)) + 0.5;
-      if (settings.showGrid) {
+      if (settings.showHorizontalGrid) {
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(plotW, y);
         ctx.stroke();
       }
-      ctx.fillStyle = MUTED;
-      ctx.fillText(formatNQPrice(p), plotW + 9, y);
+      ctx.fillStyle = AXIS_TEXT;
+      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 7, y);
     }
 
     // ---------- time grid + axis labels (aligned to round clock times, TradingView style) ----------
@@ -669,7 +713,8 @@ export default function TVChart(props: TVChartProps) {
         }
       }
       let lastX = -1e9;
-      for (let i = from; i <= to; i++) {
+      const lastIdx = Math.min(to, candles.length - 1);
+      for (let i = from; i <= lastIdx; i++) {
         const t = candles[i].time;
         if (t % interval !== 0) continue;
         const x = xFor(i);
@@ -689,12 +734,14 @@ export default function TVChart(props: TVChartProps) {
     ctx.textBaseline = 'top';
     for (const tk of timeTicks) {
       const x = Math.round(tk.x) + 0.5;
-      ctx.strokeStyle = GRID;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, plotH);
-      ctx.stroke();
-      ctx.fillStyle = MUTED;
+      if (settings.showVerticalGrid) {
+        ctx.strokeStyle = GRID;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, plotH);
+        ctx.stroke();
+      }
+      ctx.fillStyle = AXIS_MUTED;
       ctx.fillText(tk.label, x, plotH + 8);
     }
 
@@ -704,7 +751,7 @@ export default function TVChart(props: TVChartProps) {
       for (const c of visible) if (c.volume > maxVol) maxVol = c.volume;
       if (maxVol > 0) {
         const volH = plotH * 0.16;
-        for (let i = from; i <= to; i++) {
+        for (let i = from; i <= Math.min(to, candles.length - 1); i++) {
           const c = candles[i];
           const x = xFor(i);
           const bh = (c.volume / maxVol) * volH;
@@ -719,7 +766,7 @@ export default function TVChart(props: TVChartProps) {
     if (style === 'line' || style === 'area') {
       ctx.save();
       ctx.beginPath();
-      for (let i = from; i <= to; i++) {
+      for (let i = from; i <= Math.min(to, candles.length - 1); i++) {
         const x = xFor(i);
         const y = yFor(candles[i].close);
         if (i === from) ctx.moveTo(x, y);
@@ -736,7 +783,7 @@ export default function TVChart(props: TVChartProps) {
         ctx.fillStyle = grad;
         ctx.fill();
         ctx.beginPath();
-        for (let i = from; i <= to; i++) {
+        for (let i = from; i <= Math.min(to, candles.length - 1); i++) {
           const x = xFor(i);
           const y = yFor(candles[i].close);
           if (i === from) ctx.moveTo(x, y);
@@ -750,7 +797,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.restore();
     } else {
       const bodyW = Math.max(1, Math.min(28, barWpx * 0.72));
-      for (let i = from; i <= to; i++) {
+      for (let i = from; i <= Math.min(to, candles.length - 1); i++) {
         const c = candles[i];
         const x = xFor(i);
         const isUp = c.close >= c.open;
@@ -808,13 +855,13 @@ export default function TVChart(props: TVChartProps) {
 
     // ---------- watermark ----------
     if (settings.showWatermark) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.035)';
-    ctx.font = '700 54px -apple-system, "Trebuchet MS", Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText('NQ1!', 16, plotH - 22);
-    ctx.restore();
+      ctx.save();
+      ctx.fillStyle = WATERMARK;
+      ctx.font = '700 40px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NQ1!', plotW * 0.5, plotH * 0.5);
+      ctx.restore();
     }
 
     // ---------- drawings ----------
@@ -982,10 +1029,18 @@ export default function TVChart(props: TVChartProps) {
       }
 
       // live PnL badge above entry pill
-      const pnlLabel = `${position.side === 'long' ? 'LONG' : 'SHORT'} ${position.qty}  ${
+      const pnlLabel = `${position.side === 'long' ? 'Long' : 'Short'} ${position.qty}  ${
         upnl >= 0 ? '+' : '-'
       }$${Math.abs(upnl).toFixed(2)}`;
-      drawPill(ctx, 0, yEntry - 16, pnlLabel, upnl >= 0 ? 'rgba(8,153,129,0.95)' : 'rgba(242,54,69,0.95)', '#fff', 'left');
+      drawPill(
+        ctx,
+        plotW,
+        yEntry - 16,
+        pnlLabel,
+        upnl >= 0 ? 'rgba(8,153,129,0.95)' : 'rgba(242,54,69,0.95)',
+        '#fff',
+        'right'
+      );
     }
 
     // ---------- closed trade markers ----------
@@ -1039,7 +1094,6 @@ export default function TVChart(props: TVChartProps) {
           ctx.save();
           ctx.strokeStyle = isUp ? UP : DOWN;
           ctx.lineWidth = 1;
-          ctx.setLineDash([2, 3]);
           ctx.beginPath();
           ctx.moveTo(0, Math.round(y) + 0.5);
           ctx.lineTo(plotW, Math.round(y) + 0.5);
@@ -1053,7 +1107,7 @@ export default function TVChart(props: TVChartProps) {
     ctx.fillStyle = BG;
     ctx.fillRect(plotW, 0, AXIS_W, h);
     ctx.fillRect(0, plotH, w, AXIS_H);
-    ctx.strokeStyle = BORDER;
+    ctx.strokeStyle = AXIS_LINE;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(plotW + 0.5, 0);
@@ -1064,20 +1118,29 @@ export default function TVChart(props: TVChartProps) {
 
     // re-draw axis labels over the panels
     ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
-    ctx.fillStyle = MUTED;
-    ctx.textAlign = 'left';
+    ctx.fillStyle = AXIS_TEXT;
+    ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let p = firstP; p <= topPrice; p += priceStep) {
       const y = yFor(p);
       if (y < 0 || y > plotH) continue;
-      ctx.fillText(formatNQPrice(p), plotW + 9, y);
+      if (lastTag && Math.abs(y - lastTag.y) < 11) continue;
+      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 7, y);
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
+    const clockFont = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    const clockTs = currentTs || candles[candles.length - 1]?.time || Math.floor(Date.now() / 1000);
+    const clockText = `${formatTimeHHMMSS(clockTs, timezone)} ${getUtcOffsetLabel(clockTs, timezone)}`;
+    ctx.font = clockFont;
+    const clockW = settings.showTimezone ? ctx.measureText(clockText).width : 0;
+    const clockLeft = settings.showTimezone ? w - 8 - clockW - 12 : plotW;
     for (const tk of timeTicks) {
       const x = Math.round(tk.x) + 0.5;
       if (x < 20 || x > plotW - 50) continue;
-      ctx.fillStyle = MUTED;
+      ctx.font = clockFont;
+      if (x + ctx.measureText(tk.label).width / 2 > clockLeft - 4) continue;
+      ctx.fillStyle = AXIS_MUTED;
       ctx.fillText(tk.label, x, plotH + 8);
     }
 
@@ -1086,25 +1149,25 @@ export default function TVChart(props: TVChartProps) {
       ctx.fillStyle = lastTag.isUp ? UP : DOWN;
       roundRect(ctx, plotW + 1, lastTag.y - 9, AXIS_W - 2, 19, 2);
       ctx.fill();
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = isLight(lastTag.isUp ? UP : DOWN) ? '#131722' : '#fff';
       ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
-      ctx.textAlign = 'left';
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(formatNQPrice(lastTag.price), plotW + 8, lastTag.y + 0.5);
+      ctx.fillText(formatNQPrice(lastTag.price), plotW + AXIS_W / 2, lastTag.y + 0.5);
     }
 
-    // timezone button bottom-right (on the time axis, like TradingView)
+    // clock + UTC offset at the right end of the time axis (TradingView style)
     if (settings.showTimezone) {
-      const tzLabel = `${(timezone.split('/').pop() ?? timezone).replace(/_/g, ' ')}`;
-      ctx.font = '10px -apple-system, "Trebuchet MS", Arial, sans-serif';
-      const tw = ctx.measureText(tzLabel).width + 18;
-      ctx.fillStyle = 'rgba(42,46,57,0.9)';
-      roundRect(ctx, w - tw - 6, h - 24, tw, 18, 3);
-      ctx.fill();
-      ctx.fillStyle = TEXT;
-      ctx.textAlign = 'left';
+      ctx.font = clockFont;
+      ctx.fillStyle = AXIS_TEXT;
+      ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`🌐 ${tzLabel}`, w - tw + 2, h - 15);
+      ctx.fillText(clockText, w - 12, plotH + AXIS_H / 2);
+      ctx.strokeStyle = AXIS_LINE;
+      ctx.beginPath();
+      ctx.moveTo(Math.round(clockLeft - 1) + 0.5, plotH + 6);
+      ctx.lineTo(Math.round(clockLeft - 1) + 0.5, h - 6);
+      ctx.stroke();
     }
 
     // bar countdown on the time axis (TradingView style, right end)
@@ -1112,14 +1175,14 @@ export default function TVChart(props: TVChartProps) {
       const cd = `${String(Math.floor(countdown / 60)).padStart(2, '0')}:${String(
         Math.max(0, Math.floor(countdown % 60))
       ).padStart(2, '0')}`;
-      ctx.fillStyle = 'rgba(42,46,57,0.95)';
-      roundRect(ctx, plotW - 46, plotH + 3, 43, 20, 3);
+      ctx.fillStyle = TAG_BG;
+      roundRect(ctx, clockLeft - 50, plotH + 4, 44, 19, 3);
       ctx.fill();
-      ctx.fillStyle = TEXT;
+      ctx.fillStyle = TAG_FG;
       ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cd, plotW - 24.5, plotH + 13);
+      ctx.fillText(cd, clockLeft - 28, plotH + 13.5);
     }
 
     // ---------- crosshair ----------

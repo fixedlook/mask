@@ -166,3 +166,19 @@ export function zonedTimeToUtc(
   const offset = asUtc - utcGuess;
   return Math.floor((utcGuess - offset) / 1000);
 }
+
+/** e.g. "UTC+1", "UTC-5", "UTC" for the given instant in a timezone. */
+export function getUtcOffsetLabel(ts: number, tz: string): string {
+  try {
+    const f = getFmt(tz, { timeZoneName: 'shortOffset', hour: '2-digit', minute: '2-digit', hour12: false });
+    const parts = f.formatToParts(new Date(ts * 1000));
+    const name = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'UTC';
+    const m = name.match(/GMT([+-]\d{1,2}(?::\d{2})?)/);
+    if (!m) return 'UTC';
+    const raw = m[1];
+    const num = raw.includes(':') ? raw : `${raw}`;
+    return `UTC${num}`;
+  } catch {
+    return 'UTC';
+  }
+}

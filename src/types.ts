@@ -159,7 +159,7 @@ export function snapToTick(price: number, tickSize = 0.25): number {
 }
 
 export function formatNQPrice(price: number): string {
-  return price.toFixed(2);
+  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export function formatUSD(amount: number, showSign = false): string {

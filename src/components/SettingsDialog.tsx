@@ -222,8 +222,14 @@ export default function SettingsDialog({
                 <Row label="Background" hint="Chart and axis background">
                   <ColorField value={draft.bg} onChange={(v) => set('bg', v)} presets={BG_PRESETS} />
                 </Row>
-                <Row label="Grid lines">
-                  <CheckBox value={draft.showGrid} onChange={(v) => set('showGrid', v)} />
+                <Row label="Horizontal grid">
+                  <CheckBox
+                    value={draft.showHorizontalGrid}
+                    onChange={(v) => set('showHorizontalGrid', v)}
+                  />
+                </Row>
+                <Row label="Vertical grid">
+                  <CheckBox value={draft.showVerticalGrid} onChange={(v) => set('showVerticalGrid', v)} />
                 </Row>
                 <Row label="Grid color">
                   <ColorField value={draft.gridColor} onChange={(v) => set('gridColor', v)} />
@@ -398,7 +404,11 @@ export default function SettingsDialog({
                 <div
                   key={`g${i}`}
                   className="absolute left-0 right-0"
-                  style={{ top: 10 + i * 14, height: 1, background: preview.showGrid ? preview.gridColor : 'transparent' }}
+                  style={{
+                    top: 10 + i * 14,
+                    height: 1,
+                    background: preview.showHorizontalGrid ? preview.gridColor : 'transparent',
+                  }}
                 />
               ))}
               <div className="absolute inset-x-3 top-3 flex items-end gap-[3px]">

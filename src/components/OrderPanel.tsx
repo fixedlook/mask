@@ -6,6 +6,7 @@ import {
   OrderSide,
   OrderType,
   WorkingOrder,
+  formatNQPrice,
   formatUSD,
   snapToTick,
 } from '../types';
@@ -147,7 +148,7 @@ function OrderPanel({
         >
           <span className="text-[13px] font-bold leading-none tracking-wide">SELL</span>
           <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
-            {price ? bid.toFixed(2) : '—'}
+            {price ? formatNQPrice(bid) : '—'}
           </span>
         </button>
         <button
@@ -157,7 +158,7 @@ function OrderPanel({
         >
           <span className="text-[13px] font-bold leading-none tracking-wide">BUY</span>
           <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
-            {price ? ask.toFixed(2) : '—'}
+            {price ? formatNQPrice(ask) : '—'}
           </span>
         </button>
       </div>
@@ -244,7 +245,7 @@ function OrderPanel({
               className="h-[26px] w-[70px] border-y border-[#363a45] bg-[#131722] text-center text-[11px] tabular-nums text-[#d1d4dc] hover:text-white"
               title="Reset to last price"
             >
-              {orderType === 'market' ? 'Market' : limitPrice.toFixed(2)}
+              {orderType === 'market' ? 'Market' : formatNQPrice(limitPrice)}
             </button>
             <button
               onClick={() => setLimitOffset((o) => o + 1)}
@@ -278,7 +279,7 @@ function OrderPanel({
             />
             <span className="text-[10px] text-[#787b86]">t</span>
             <span className="w-[58px] text-right text-[10px] tabular-nums text-[#b2b5be]">
-              {useTp ? snapToTick(lastTick + tpTicks * 0.25).toFixed(2) : '—'}
+              {useTp ? formatNQPrice(snapToTick(lastTick + tpTicks * 0.25)) : '—'}
             </span>
           </div>
           <div className="mt-[3px] flex items-center gap-[3px]">
@@ -302,7 +303,7 @@ function OrderPanel({
             />
             <span className="text-[10px] text-[#787b86]">t</span>
             <span className="w-[58px] text-right text-[10px] tabular-nums text-[#b2b5be]">
-              {useSl ? snapToTick(lastTick - slTicks * 0.25).toFixed(2) : '—'}
+              {useSl ? formatNQPrice(snapToTick(lastTick - slTicks * 0.25)) : '—'}
             </span>
           </div>
           <div className="mt-1 flex items-center gap-1 text-[9px] text-[#787b86]">
@@ -328,7 +329,7 @@ function OrderPanel({
             >
               {position.side === 'long' ? 'LONG' : 'SHORT'} {position.qty} NQ1!
             </span>
-            <span className="text-[10px] tabular-nums text-[#787b86]">@ {position.avgEntry.toFixed(2)}</span>
+            <span className="text-[10px] tabular-nums text-[#787b86]">@ {formatNQPrice(position.avgEntry)}</span>
           </div>
           <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums">
             <span className="text-[#787b86]">Open P/L</span>
@@ -384,7 +385,7 @@ function OrderPanel({
           {workingOrders.map((o) => (
             <div key={o.id} className="flex items-center justify-between py-[1px] text-[10px] tabular-nums">
               <span style={{ color: o.side === 'buy' ? BUY : SELL }}>
-                {o.side.toUpperCase()} {o.qty} {o.type === 'limit' ? 'LMT' : 'STP'} {o.price.toFixed(2)}
+                {o.side.toUpperCase()} {o.qty} {o.type === 'limit' ? 'LMT' : 'STP'} {formatNQPrice(o.price)}
               </span>
               <button onClick={() => onCancelOrder(o.id)} className="text-[#787b86] hover:text-[#f23645]">
                 <X size={10} />
@@ -430,7 +431,7 @@ function OrderPanel({
                   }}
                   title="Click a price to prepare a limit order"
                 >
-                  {row.price.toFixed(2)}
+                  {formatNQPrice(row.price)}
                 </button>
                 <span className="relative z-10 w-9 pr-1 text-right" style={{ color: '#f23645' }}>
                   {row.ask}
