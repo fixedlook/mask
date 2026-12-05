@@ -56,3 +56,23 @@ select option {
   background: #1e222d;
   color: #d1d4dc;
 }
+
+/* mobile sheets */
+@keyframes sheet-in-mask {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.sheet-in {
+  animation: sheet-in-mask 0.18s ease-out;
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
