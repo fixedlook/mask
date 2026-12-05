@@ -34,9 +34,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   price, drag the time axis to stretch time, double-click the price axis to reset), crosshair with axis tags,
   live price line with axis tag, bar countdown and a TradingView-style clock + UTC offset in the time axis.
   Scales use TradingView's own 12 px UI font stack for crisp, native-looking numerals and share the chart
-  background (no grey axis column, no separator line), and filled execution arrows mark every fill on the chart
-  — **blue up arrows for buys, red down arrows for sells** (entries and exits of closed trades plus the open
-  position).
+  background (no grey axis column, no separator line). Executions are marked exactly like TradingView: a stroked
+  **blue up arrow for buys** below the fill and a **red down arrow for sells** above it, each with a
+  `14 @ 27,008.8` label, and marks past the replay cursor disappear when you rewind.
 - Orders and positions are drawn TradingView-style, 1:1 with the platform: working orders get a dashed
   **buy = blue / sell = red** line, a pointed-tab `14 | Sell limit` label and a matching outlined price tag on the
   scale; an open position shows a filled qty chip butted against an outlined P&L chip (`-1,737.40 USD`) on its
