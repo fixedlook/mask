@@ -84,12 +84,14 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
 - Export the trade log to CSV.
 
 **Phone layout**
-- Under 900px the resizable desktop panels are gone: the chart is full-bleed, TradingView-mobile style, with a
-  red / blue price pill on top (tap = market sell / buy, tap the middle to cycle size), a floating replay strip
-  (step back, play, speed + bar countdown, step forward) and a bottom bar with the account, symbol, interval and
-  the drawing / magnet / menu buttons.
-- `Drawings` and the analysis hub open as TV-style bottom sheets: tool cards, chart settings, chart type,
-  interval, go-to-date, data import, paper-trading position + working orders (cancel / flatten) and recent trades.
+- Under 900px the resizable desktop panels are gone: the chart is full-bleed and every control is frosted
+  "liquid glass" — translucent fills, heavy backdrop blur, a bright top edge and a soft shadow.
+- Buy / sell bar on top (tap red to sell, blue to buy, the middle number cycles size) with a chevron that
+  collapses it entirely. Under it: the object counter on the left, and an up-chevron at the head of the price
+  column that steps the replay forward. The round arrow bottom-left steps back (and enters replay if needed).
+- Bottom bar: account chip, symbol, interval, then drawings / magnet / menu. `Drawings` and the analysis hub open
+  as sheets: tool cards, chart settings, chart type, interval, go-to-date, import, hide controls, replay controls
+  (play, speed, jump) and paper trading (position + flatten, working orders + cancel, recent trades).
 
 ## Usage
 

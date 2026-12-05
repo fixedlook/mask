@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CandlestickChart,
   ChevronDown,
+  ChevronUp,
   Database,
   Eye,
   LineChart,
@@ -24,7 +25,6 @@ import {
   Trash2,
   Undo2,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   ChartStyle,
@@ -99,9 +99,15 @@ const STYLES: { id: ChartStyle; label: string; icon: React.ReactNode }[] = [
 ];
 const QTY_STEPS = [1, 2, 3, 5, 10, 20, 50];
 
+/* ------------------------------------------------------------- surfaces --- */
+
+/** Frosted "liquid glass" — translucent fill, blur, a bright top edge and a soft drop shadow. */
+const GLASS =
+  'border border-white/[0.10] bg-[#24272f]/55 backdrop-blur-2xl shadow-[0_10px_30px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]';
+const GLASS_BTN = `grid place-items-center rounded-full text-[#e9ebf1] transition-colors active:bg-white/[0.16] ${GLASS}`;
 const CARD =
-  'flex flex-col items-center justify-center gap-2 rounded-xl bg-[#2a2e39] px-2 py-3.5 text-[11.5px] leading-tight text-[#d1d4dc] active:bg-[#363a45] transition-colors';
-const CARD_ON = 'ring-1 ring-[#2962ff] bg-[#2f3646]';
+  'flex min-w-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-white/[0.06] bg-white/[0.055] px-1.5 py-3.5 text-center text-[11px] leading-tight text-[#d7dae2] transition-colors active:bg-white/[0.12]';
+const CARD_ON = 'border-[#2962ff]/70 bg-[#2962ff]/20';
 
 function price(p: number | null) {
   return p === null ? '—' : formatNQPrice(p);
@@ -128,32 +134,32 @@ function Sheet({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/55" />
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px]" />
       <div
-        className="sheet-in relative flex max-h-[90vh] flex-col overflow-hidden rounded-t-[18px] bg-[#1c1e24] pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_40px_rgba(0,0,0,0.6)]"
+        className="sheet-in relative flex max-h-[88%] w-full flex-col overflow-hidden rounded-t-[22px] border-t border-white/[0.12] bg-[#181b22]/92 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur-2xl shadow-[0_-20px_60px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.10)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-center pt-2">
-          <span className="h-[4px] w-9 rounded-full bg-[#3d414c]" />
+        <div className="flex flex-none justify-center pt-2">
+          <span className="h-[4px] w-9 rounded-full bg-white/25" />
         </div>
-        <div className="relative flex items-center justify-center px-4 py-2.5">
-          <span className="text-[16px] font-semibold text-white">{title}</span>
+        <div className="relative flex flex-none items-center justify-center px-14 py-2.5">
+          <span className="truncate text-[15.5px] font-semibold text-white">{title}</span>
           <button
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 grid h-9 w-9 place-items-center rounded-full bg-[#2a2e39] text-[#d1d4dc] active:bg-[#363a45]"
+            className={`absolute right-2.5 top-1 h-9 w-9 ${GLASS_BTN} !bg-white/[0.10]`}
           >
-            <X size={18} strokeWidth={1.8} />
+            <X size={17} strokeWidth={2} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-7 pt-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-6 pt-1">{children}</div>
       </div>
     </div>
   );
 }
 
 const SectionLabel = ({ children }: { children: React.ReactNode }) => (
-  <div className="mb-2 mt-4 px-1 text-[12px] text-[#787b86] first:mt-0">{children}</div>
+  <div className="mb-2 mt-4 px-1 text-[11.5px] text-[#8a8f9c] first:mt-0">{children}</div>
 );
 
 /* ----------------------------------------------------------------- main --- */
@@ -163,6 +169,7 @@ export default function MobileUI(props: MobileUIProps) {
     null
   );
   const [chrome, setChrome] = useState(true);
+  const [trade, setTrade] = useState(true);
   const close = () => setSheet(null);
 
   const {
@@ -209,132 +216,130 @@ export default function MobileUI(props: MobileUIProps) {
     onQty(QTY_STEPS[(i + 1) % QTY_STEPS.length] ?? 1);
   };
 
-  const roundBtn =
-    'grid place-items-center rounded-full bg-[#1d2029]/95 text-[#d1d4dc] border border-[#2a2e39] backdrop-blur-sm active:bg-[#2a2e39]';
+  /** Left arrow: back one bar, entering replay first if it isn't running. */
+  const back = () => {
+    if (!replayActive) onToggleReplay();
+    onRewind(1);
+  };
 
   return (
     <>
       {/* ---------- floating chart chrome ---------- */}
+      {!chrome && (
+        <button
+          onClick={() => setChrome(true)}
+          aria-label="Show controls"
+          className={`absolute bottom-[max(78px,calc(66px+env(safe-area-inset-bottom)))] right-2.5 z-20 h-9 w-9 ${GLASS_BTN}`}
+        >
+          <ChevronUp size={17} strokeWidth={2} />
+        </button>
+      )}
+
       {chrome && (
         <div className="pointer-events-none absolute inset-0 z-20">
-          {/* paper-trading bar */}
-          <div className="pointer-events-auto absolute inset-x-3 top-[max(8px,env(safe-area-inset-top))] flex h-[46px] items-center gap-1 rounded-full border border-[#2a2e39] bg-[#1d2029]/95 p-1 shadow-[0_4px_18px_rgba(0,0,0,0.55)] backdrop-blur-sm">
+          {/* buy / sell bar — collapsible, TradingView mobile style */}
+          {trade ? (
+            <div className="pointer-events-auto absolute inset-x-2 top-[max(6px,env(safe-area-inset-top))] flex items-center gap-1.5">
+              <div className={`flex h-[44px] min-w-0 flex-1 items-center gap-1 rounded-full p-1 ${GLASS}`}>
+                <button
+                  onClick={() => onMarket('sell')}
+                  disabled={livePrice === null}
+                  className="h-[36px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-1 text-[14.5px] font-semibold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
+                >
+                  {livePrice === null ? 'SELL' : price(livePrice - 0.25)}
+                </button>
+                <button
+                  onClick={cycleQty}
+                  className="flex h-[36px] w-[46px] flex-none flex-col items-center justify-center rounded-full text-[#e9ebf1] active:bg-white/[0.12]"
+                >
+                  <span className="text-[14.5px] font-semibold leading-none tabular-nums">{qty}</span>
+                  <span className="mt-[2px] text-[8px] uppercase tracking-wider text-white/45">qty</span>
+                </button>
+                <button
+                  onClick={() => onMarket('buy')}
+                  disabled={livePrice === null}
+                  className="h-[36px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-1 text-[14.5px] font-semibold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
+                >
+                  {livePrice === null ? 'BUY' : price(livePrice + 0.25)}
+                </button>
+              </div>
+              <button
+                onClick={() => setTrade(false)}
+                aria-label="Hide buy and sell"
+                className={`h-8 w-8 flex-none ${GLASS_BTN} !bg-white/[0.10]`}
+              >
+                <ChevronUp size={15} strokeWidth={2.2} />
+              </button>
+            </div>
+          ) : (
             <button
-              onClick={() => onMarket('sell')}
-              disabled={livePrice === null}
-              className="h-[38px] flex-1 rounded-full bg-[#f23645] text-[15px] font-semibold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
+              onClick={() => setTrade(true)}
+              aria-label="Show buy and sell"
+              className={`pointer-events-auto absolute right-2 top-[max(6px,env(safe-area-inset-top))] h-9 w-9 ${GLASS_BTN}`}
             >
-              {livePrice === null ? 'SELL' : price(livePrice - 0.25)}
+              <TrendingUp size={17} strokeWidth={1.8} />
             </button>
-            <button
-              onClick={cycleQty}
-              className="flex h-[38px] w-[62px] flex-col items-center justify-center rounded-full text-[#d1d4dc] active:bg-[#2a2e39]"
-            >
-              <span className="text-[15px] font-semibold leading-none tabular-nums">{qty}</span>
-              <span className="mt-[3px] text-[8.5px] uppercase tracking-wider text-[#787b86]">qty</span>
-            </button>
-            <button
-              onClick={() => onMarket('buy')}
-              disabled={livePrice === null}
-              className="h-[38px] flex-1 rounded-full bg-[#2962ff] text-[15px] font-semibold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
-            >
-              {livePrice === null ? 'BUY' : price(livePrice + 0.25)}
-            </button>
-          </div>
+          )}
 
-          {/* object count / hub */}
+          {/* object counter */}
           <button
             onClick={() => setSheet('hub')}
-            className="pointer-events-auto absolute left-3 top-[64px] flex h-8 items-center gap-1 rounded-[6px] border border-[#2a2e39] bg-[#1d2029]/90 px-2 text-[12px] text-[#d1d4dc] backdrop-blur-sm active:bg-[#2a2e39]"
+            className={`pointer-events-auto absolute left-2 top-[60px] flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-[#d7dae2] ${GLASS}`}
           >
-            <ChevronDown size={14} strokeWidth={2} />
+            <ChevronDown size={13} strokeWidth={2.2} />
             <span className="tabular-nums">{objectCount}</span>
           </button>
 
-          {/* hide chrome */}
+          {/* forward: up-chevron at the top of the price column */}
           <button
-            onClick={() => setChrome(false)}
-            aria-label="Hide controls"
-            className={`pointer-events-auto absolute right-3 top-[64px] h-8 w-8 ${roundBtn}`}
+            onClick={() => onStep(1)}
+            aria-label="Step forward"
+            className={`pointer-events-auto absolute right-2 top-[60px] h-9 w-9 ${GLASS_BTN}`}
           >
-            <ChevronDown size={16} strokeWidth={2} />
+            <ChevronUp size={17} strokeWidth={2.2} />
           </button>
 
-          {/* replay strip */}
-          <div className="absolute inset-x-3 bottom-[96px] flex items-center justify-between">
-            <button
-              onClick={() => onRewind(1)}
-              aria-label="Step back"
-              className={`pointer-events-auto h-11 w-11 ${roundBtn} shadow-[0_4px_14px_rgba(0,0,0,0.5)]`}
-            >
-              <Undo2 size={19} strokeWidth={1.7} />
-            </button>
-
-            <div className="pointer-events-auto flex h-11 items-center gap-0.5 rounded-full border border-[#2a2e39] bg-[#1d2029]/95 pl-0.5 pr-2.5 shadow-[0_4px_14px_rgba(0,0,0,0.5)] backdrop-blur-sm">
-              <button
-                onClick={onPlayPause}
-                aria-label={playing ? 'Pause' : 'Play'}
-                className="grid h-[38px] w-[38px] place-items-center rounded-full bg-[#7b61ff]/15 text-[#b39cff] active:bg-[#7b61ff]/30"
-              >
-                {playing ? (
-                  <Pause size={17} fill="currentColor" strokeWidth={0} />
-                ) : (
-                  <Zap size={18} fill="currentColor" strokeWidth={0} />
-                )}
-              </button>
-              <button
-                onClick={() => setSheet('replay')}
-                className="flex h-[38px] items-center gap-1.5 px-1.5 text-[12px] tabular-nums text-[#d1d4dc]"
-              >
-                <span className="font-semibold">{speed}×</span>
-                <span className="text-[#787b86]">{clock(countdown)}</span>
-              </button>
-            </div>
-
-            <button
-              onClick={() => onStep(1)}
-              aria-label="Step forward"
-              className={`pointer-events-auto h-11 w-11 ${roundBtn} shadow-[0_4px_14px_rgba(0,0,0,0.5)]`}
-            >
-              <SkipForward size={18} strokeWidth={1.7} />
-            </button>
-          </div>
+          {/* back: the round arrow bottom-left */}
+          <button
+            onClick={back}
+            aria-label="Step back"
+            className={`pointer-events-auto absolute bottom-[max(72px,calc(58px+env(safe-area-inset-bottom)))] left-2.5 h-11 w-11 ${GLASS_BTN}`}
+          >
+            <Undo2 size={20} strokeWidth={1.9} />
+          </button>
 
           {/* bottom bar */}
-          <div
-            className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-2 bg-[#0b0d12]/95 px-2 pb-[max(6px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-sm"
-            style={{ borderTop: '1px solid #191c24' }}
-          >
-            <div className="flex h-[48px] flex-1 items-center gap-2 rounded-full border border-[#2a2e39] bg-[#1d2029] px-1.5">
+          <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-1.5 px-2 pb-[max(7px,env(safe-area-inset-bottom))]">
+            <div className={`flex h-[50px] min-w-0 flex-1 items-center gap-1.5 rounded-full px-1.5 ${GLASS}`}>
               <button
                 onClick={() => setSheet('paper')}
-                className="flex items-center gap-2 rounded-full active:opacity-70"
+                className="flex min-w-0 items-center gap-1.5 rounded-full active:opacity-70"
               >
-                <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#2962ff] text-[11px] font-bold text-white">
+                <span className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-[#2962ff] text-[10.5px] font-bold text-white">
                   {Math.round(balance / 1000)}k
                 </span>
-                <span className="truncate text-[14px] font-semibold text-[#d1d4dc]">NQ1!</span>
+                <span className="truncate text-[13.5px] font-semibold text-[#e9ebf1]">NQ1!</span>
               </button>
               <button
                 onClick={() => setSheet('tf')}
-                className="ml-auto mr-1 rounded-[6px] px-2 py-1 text-[13px] font-semibold uppercase text-[#b2b5be] active:bg-[#363a45]"
+                className="ml-auto flex-none rounded-full px-2 py-1.5 text-[12.5px] font-semibold uppercase text-white/70 active:bg-white/[0.12]"
               >
                 {tf}
               </button>
             </div>
 
-            <div className="flex h-[48px] flex-none items-center gap-0.5 rounded-full border border-[#2a2e39] bg-[#1d2029] px-1">
+            <div className={`flex h-[50px] flex-none items-center gap-0.5 rounded-full px-1 ${GLASS}`}>
               <button
                 onClick={() => setSheet('drawings')}
-                className="grid h-[35px] w-[35px] place-items-center rounded-full text-[#b2b5be] active:bg-[#363a45]"
+                className="grid h-[36px] w-[34px] place-items-center rounded-full text-white/70 active:bg-white/[0.12]"
                 aria-label="Drawings"
               >
                 <Pencil size={18} strokeWidth={1.6} />
               </button>
               <button
                 onClick={onToggleMagnet}
-                className={`grid h-[35px] w-[35px] place-items-center rounded-full active:bg-[#363a45] ${
-                  magnet ? 'text-[#2962ff]' : 'text-[#b2b5be]'
+                className={`grid h-[36px] w-[34px] place-items-center rounded-full active:bg-white/[0.12] ${
+                  magnet ? 'text-[#2962ff]' : 'text-white/70'
                 }`}
                 aria-label="Magnet"
               >
@@ -342,31 +347,21 @@ export default function MobileUI(props: MobileUIProps) {
               </button>
               <button
                 onClick={() => setSheet('hub')}
-                className="grid h-[35px] w-[35px] place-items-center rounded-full text-[#b2b5be] active:bg-[#363a45]"
+                className="grid h-[36px] w-[34px] place-items-center rounded-full text-white/70 active:bg-white/[0.12]"
                 aria-label="Menu"
               >
-                <MoreHorizontal size={18} strokeWidth={1.8} />
+                <MoreHorizontal size={18} strokeWidth={1.9} />
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {!chrome && (
-        <button
-          onClick={() => setChrome(true)}
-          className="absolute bottom-[max(18px,env(safe-area-inset-bottom))] right-3 z-20 grid h-10 w-10 place-items-center rounded-full border border-[#2a2e39] bg-[#1d2029]/90 text-[#d1d4dc]"
-          aria-label="Show controls"
-        >
-          <ChevronDown size={18} className="rotate-180" strokeWidth={2} />
-        </button>
-      )}
-
       {/* ------------------------------- sheets ------------------------------- */}
 
       <Sheet open={sheet === 'drawings'} title="Drawings" onClose={close}>
         <SectionLabel>Trend tools</SectionLabel>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           {(
             [
               ['hline', 'Horizontal'],
@@ -385,14 +380,14 @@ export default function MobileUI(props: MobileUIProps) {
               }}
               className={`${CARD} ${activeTool === id ? CARD_ON : ''}`}
             >
-              <span className="text-[#d1d4dc]">{ICONS[id]}</span>
-              {label}
+              <span className="text-[#dfe2e9]">{ICONS[id]}</span>
+              <span className="w-full truncate">{label}</span>
             </button>
           ))}
         </div>
 
         <SectionLabel>Shapes &amp; forecast</SectionLabel>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           {(
             [
               ['rectangle', 'Rectangle'],
@@ -413,13 +408,13 @@ export default function MobileUI(props: MobileUIProps) {
               }}
               className={`${CARD} ${activeTool === id ? CARD_ON : ''}`}
             >
-              <span className="text-[#d1d4dc]">{ICONS[id]}</span>
-              {label}
+              <span className="text-[#dfe2e9]">{ICONS[id]}</span>
+              <span className="w-full truncate">{label}</span>
             </button>
           ))}
         </div>
 
-        <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#2a2e39] px-3 py-2">
+        <div className={`mt-4 flex items-center gap-1 rounded-[16px] px-1 py-1 ${GLASS}`}>
           {[
             { on: !hideAll, icon: <Eye size={18} strokeWidth={1.6} />, label: 'Show', fn: onToggleHideAll },
             { on: magnet, icon: <Magnet size={17} strokeWidth={1.6} />, label: 'Magnet', fn: onToggleMagnet },
@@ -428,8 +423,8 @@ export default function MobileUI(props: MobileUIProps) {
             <button
               key={b.label}
               onClick={b.fn}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-[11px] ${
-                b.on ? 'text-white' : 'text-[#787b86]'
+              className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[12px] py-2 text-[10.5px] ${
+                b.on ? 'text-white' : 'text-white/40'
               }`}
             >
               {b.icon}
@@ -438,7 +433,7 @@ export default function MobileUI(props: MobileUIProps) {
           ))}
           <button
             onClick={onClearDrawings}
-            className="flex flex-1 flex-col items-center gap-1 rounded-lg py-2 text-[11px] text-[#f23645]"
+            className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[12px] py-2 text-[10.5px] text-[#f23645]"
           >
             <Trash2 size={17} strokeWidth={1.6} />
             Clear
@@ -447,7 +442,7 @@ export default function MobileUI(props: MobileUIProps) {
       </Sheet>
 
       <Sheet open={sheet === 'hub'} title="Analysis hub" onClose={close}>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             onClick={() => {
               close();
@@ -456,36 +451,36 @@ export default function MobileUI(props: MobileUIProps) {
             className={CARD}
           >
             <Settings size={20} strokeWidth={1.5} />
-            Chart settings
+            <span className="w-full break-words">Chart settings</span>
           </button>
           <button onClick={() => setSheet('type')} className={CARD}>
             <CandlestickChart size={20} strokeWidth={1.5} />
-            Chart type
+            <span className="w-full break-words">Chart type</span>
           </button>
           <button onClick={() => setSheet('tf')} className={CARD}>
             <Timer size={20} strokeWidth={1.5} />
-            {tf} interval
+            <span className="w-full break-words">{tf} interval</span>
           </button>
         </div>
 
         <button
           onClick={() => setSheet('paper')}
-          className="mt-3 flex w-full flex-col items-center gap-1.5 rounded-xl bg-[#2a2e39] px-3 py-4 active:bg-[#363a45]"
+          className="mt-2 flex w-full flex-col items-center gap-1.5 rounded-[16px] border border-white/[0.06] bg-white/[0.055] px-3 py-4 active:bg-white/[0.12]"
         >
-          <span className="grid h-8 w-8 place-items-center rounded-md bg-[#0b0d12] text-[13px] font-bold text-white">
+          <span className="grid h-8 w-8 place-items-center rounded-[8px] bg-[#0b0d12] text-[12px] font-bold text-white">
             TV
           </span>
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white">
             <TrendingUp size={14} /> Paper Trading
           </span>
-          <span className="text-[11px] text-[#787b86]">
+          <span className="max-w-full truncate text-[11px] text-white/45">
             {position ? `${position.side} ${position.qty} @ ${price(position.avgEntry)}` : 'No open position'} ·{' '}
             {workingOrders.length} working
           </span>
         </button>
 
         <SectionLabel>Tools</SectionLabel>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           <button onClick={() => setSheet('drawings')} className={CARD}>
             <Pencil size={20} strokeWidth={1.5} />
             Drawings
@@ -527,29 +522,25 @@ export default function MobileUI(props: MobileUIProps) {
           <button
             onClick={() => {
               close();
-              onToggleReplay();
+              setChrome(false);
             }}
-            className={`${CARD} ${replayActive ? 'text-white' : ''}`}
+            className={CARD}
           >
-            <ChevronDown size={20} strokeWidth={1.5} className={replayActive ? 'text-[#7b61ff]' : ''} />
-            Replay mode
+            <ChevronDown size={20} strokeWidth={1.5} />
+            Hide controls
           </button>
         </div>
 
         <SectionLabel>Account</SectionLabel>
-        <div className="rounded-xl bg-[#2a2e39] px-3 py-2.5 text-[12px]">
+        <div className="rounded-[16px] border border-white/[0.06] bg-white/[0.055] px-3 py-2.5 text-[12px]">
           <Row label="Balance" value={formatUSD(balance)} />
           <Row label="Equity" value={formatUSD(equity)} />
-          <Row
-            label="Unrealized"
-            value={formatUSD(unrealized, true)}
-            tone={unrealized >= 0 ? 'up' : 'down'}
-          />
+          <Row label="Unrealized" value={formatUSD(unrealized, true)} tone={unrealized >= 0 ? 'up' : 'down'} />
         </div>
       </Sheet>
 
       <Sheet open={sheet === 'paper'} title="Paper Trading" onClose={close}>
-        <div className="rounded-xl bg-[#2a2e39] px-3 py-2.5 text-[12px]">
+        <div className="rounded-[16px] border border-white/[0.06] bg-white/[0.055] px-3 py-2.5 text-[12px]">
           <Row label="Balance" value={formatUSD(balance)} />
           <Row label="Equity" value={formatUSD(equity)} />
           <Row label="Unrealized" value={formatUSD(unrealized, true)} tone={unrealized >= 0 ? 'up' : 'down'} />
@@ -558,60 +549,63 @@ export default function MobileUI(props: MobileUIProps) {
 
         <SectionLabel>Position</SectionLabel>
         {position ? (
-          <div className="rounded-xl bg-[#2a2e39] p-3">
-            <div className="flex items-center gap-2">
+          <div className="rounded-[16px] border border-white/[0.06] bg-white/[0.055] p-3">
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className="rounded-[4px] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white"
+                className="rounded-[5px] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white"
                 style={{ background: position.side === 'long' ? '#2962ff' : '#f23645' }}
               >
                 {position.side}
               </span>
-              <span className="text-[13px] font-semibold text-white tabular-nums">
+              <span className="text-[12.5px] font-semibold text-white tabular-nums">
                 {position.qty} @ {price(position.avgEntry)}
               </span>
               <span
-                className="ml-auto text-[13px] font-semibold tabular-nums"
+                className="ml-auto text-[12.5px] font-semibold tabular-nums"
                 style={{ color: unrealized >= 0 ? '#089981' : '#f23645' }}
               >
                 {formatUSD(unrealized, true)}
               </span>
             </div>
-            <div className="mt-1.5 flex gap-3 text-[11px] text-[#787b86] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/45 tabular-nums">
               <span>TP {price(position.tp)}</span>
               <span>SL {price(position.sl)}</span>
             </div>
             <button
               onClick={onFlatten}
-              className="mt-2.5 w-full rounded-lg bg-[#f23645]/15 py-2 text-[12px] font-semibold text-[#f23645] active:bg-[#f23645]/25"
+              className="mt-2.5 w-full rounded-[12px] bg-[#f23645]/15 py-2 text-[12px] font-semibold text-[#f23645] active:bg-[#f23645]/25"
             >
               Close position
             </button>
           </div>
         ) : (
-          <div className="rounded-xl bg-[#2a2e39]/60 px-3 py-3 text-[12px] text-[#787b86]">
+          <div className="rounded-[16px] bg-white/[0.035] px-3 py-3 text-[12px] text-white/40">
             Flat — use the red / blue buttons on the chart to trade.
           </div>
         )}
 
         <SectionLabel>Working orders ({workingOrders.length})</SectionLabel>
         {workingOrders.length === 0 ? (
-          <div className="rounded-xl bg-[#2a2e39]/60 px-3 py-3 text-[12px] text-[#787b86]">No working orders.</div>
+          <div className="rounded-[16px] bg-white/[0.035] px-3 py-3 text-[12px] text-white/40">No working orders.</div>
         ) : (
           <div className="flex flex-col gap-1.5">
             {workingOrders.map((o) => (
-              <div key={o.id} className="flex items-center gap-2 rounded-xl bg-[#2a2e39] px-3 py-2.5">
+              <div
+                key={o.id}
+                className="flex items-center gap-2 rounded-[14px] border border-white/[0.06] bg-white/[0.055] px-2.5 py-2"
+              >
                 <span
-                  className="rounded-[4px] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white"
+                  className="flex-none rounded-[5px] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white"
                   style={{ background: o.side === 'buy' ? '#2962ff' : '#f23645' }}
                 >
                   {o.side}
                 </span>
-                <span className="text-[12px] text-[#b2b5be] tabular-nums">
+                <span className="min-w-0 truncate text-[11.5px] text-white/70 tabular-nums">
                   {o.type} {price(o.price)} · {o.qty}
                 </span>
                 <button
                   onClick={() => props.onCancelOrder(o.id)}
-                  className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-[#363a45] text-[#d1d4dc] active:bg-[#43485a]"
+                  className="ml-auto grid h-7 w-7 flex-none place-items-center rounded-full bg-white/10 text-white active:bg-white/20"
                   aria-label="Cancel order"
                 >
                   <X size={13} strokeWidth={2.4} />
@@ -623,18 +617,22 @@ export default function MobileUI(props: MobileUIProps) {
 
         <SectionLabel>Recent trades</SectionLabel>
         {closedTrades.length === 0 ? (
-          <div className="rounded-xl bg-[#2a2e39]/60 px-3 py-3 text-[12px] text-[#787b86]">No closed trades yet.</div>
+          <div className="rounded-[16px] bg-white/[0.035] px-3 py-3 text-[12px] text-white/40">
+            No closed trades yet.
+          </div>
         ) : (
           <div className="flex flex-col gap-1">
             {closedTrades.slice(-6).reverse().map((t) => (
-              <div key={t.id} className="flex items-center gap-2 rounded-lg bg-[#23262f] px-3 py-2 text-[11.5px]">
-                <span className="text-[#787b86]">{t.side}</span>
-                <span className="tabular-nums text-[#b2b5be]">
+              <div
+                key={t.id}
+                className="flex items-center gap-2 rounded-[12px] bg-white/[0.045] px-2.5 py-2 text-[11px]"
+              >
+                <span className="flex-none text-white/40">{t.side}</span>
+                <span className="min-w-0 truncate tabular-nums text-white/70">
                   {price(t.entryPrice)} → {price(t.exitPrice)}
                 </span>
-                <span className="ml-auto text-[#787b86]">{t.exitReason}</span>
                 <span
-                  className="w-[74px] text-right font-semibold tabular-nums"
+                  className="ml-auto flex-none font-semibold tabular-nums"
                   style={{ color: t.netPnl >= 0 ? '#089981' : '#f23645' }}
                 >
                   {formatUSD(t.netPnl, true)}
@@ -649,19 +647,26 @@ export default function MobileUI(props: MobileUIProps) {
         <div className="flex items-center justify-center gap-3 py-2">
           <button
             onClick={() => onRewind(1)}
-            className="grid h-12 w-12 place-items-center rounded-full bg-[#2a2e39] text-white active:bg-[#363a45]"
+            className={`h-12 w-12 ${GLASS_BTN} !bg-white/[0.08]`}
+            aria-label="Step back"
           >
             <SkipBack size={20} />
           </button>
           <button
             onClick={onPlayPause}
-            className="grid h-16 w-16 place-items-center rounded-full bg-[#7b61ff] text-white active:bg-[#6b4ff0]"
+            className="grid h-16 w-16 place-items-center rounded-full bg-[#7b61ff] text-white shadow-[0_8px_28px_rgba(123,97,255,0.45)] active:bg-[#6b4ff0]"
+            aria-label={playing ? 'Pause' : 'Play'}
           >
-            {playing ? <Pause size={24} fill="currentColor" strokeWidth={0} /> : <Play size={24} fill="currentColor" strokeWidth={0} />}
+            {playing ? (
+              <Pause size={24} fill="currentColor" strokeWidth={0} />
+            ) : (
+              <Play size={24} fill="currentColor" strokeWidth={0} />
+            )}
           </button>
           <button
             onClick={() => onStep(1)}
-            className="grid h-12 w-12 place-items-center rounded-full bg-[#2a2e39] text-white active:bg-[#363a45]"
+            className={`h-12 w-12 ${GLASS_BTN} !bg-white/[0.08]`}
+            aria-label="Step forward"
           >
             <SkipForward size={20} />
           </button>
@@ -673,8 +678,8 @@ export default function MobileUI(props: MobileUIProps) {
             <button
               key={s}
               onClick={() => onSpeed(s)}
-              className={`flex-1 rounded-lg py-2 text-[12px] tabular-nums ${
-                speed === s ? 'bg-[#2962ff] text-white' : 'bg-[#2a2e39] text-[#b2b5be]'
+              className={`flex-1 rounded-[12px] py-2 text-[12px] tabular-nums transition-colors ${
+                speed === s ? 'bg-[#2962ff] text-white' : 'bg-white/[0.06] text-white/70'
               }`}
             >
               {s}×
@@ -682,7 +687,7 @@ export default function MobileUI(props: MobileUIProps) {
           ))}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-1.5">
           <button onClick={onJumpToCut} className={CARD}>
             Jump to start
           </button>
@@ -691,7 +696,7 @@ export default function MobileUI(props: MobileUIProps) {
           </button>
         </div>
 
-        <div className="mt-3 rounded-xl bg-[#2a2e39] px-3 py-2.5 text-[12px]">
+        <div className="mt-3 rounded-[16px] border border-white/[0.06] bg-white/[0.055] px-3 py-2.5 text-[12px]">
           <Row label="Replay mode" value={replayActive ? 'On' : 'Off'} tone={replayActive ? 'up' : undefined} />
           <Row label="Bar closes in" value={clock(countdown)} />
         </div>
@@ -700,14 +705,14 @@ export default function MobileUI(props: MobileUIProps) {
             onToggleReplay();
             close();
           }}
-          className="mt-3 w-full rounded-xl bg-[#2a2e39] py-3 text-[13px] font-semibold text-[#d1d4dc] active:bg-[#363a45]"
+          className="mt-3 w-full rounded-[16px] bg-white/[0.08] py-3 text-[13px] font-semibold text-white active:bg-white/[0.16]"
         >
           {replayActive ? 'Exit replay' : 'Enter replay'}
         </button>
       </Sheet>
 
       <Sheet open={sheet === 'tf'} title="Interval" onClose={close}>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-1.5">
           {TIMEFRAMES.map((t) => (
             <button
               key={t}
@@ -715,8 +720,8 @@ export default function MobileUI(props: MobileUIProps) {
                 onTf(t);
                 close();
               }}
-              className={`rounded-xl py-3 text-[13px] font-semibold uppercase ${
-                tf === t ? 'bg-[#2962ff] text-white' : 'bg-[#2a2e39] text-[#d1d4dc]'
+              className={`rounded-[14px] py-3 text-[13px] font-semibold uppercase transition-colors ${
+                tf === t ? 'bg-[#2962ff] text-white' : 'bg-white/[0.06] text-white/75'
               }`}
             >
               {t}
@@ -726,7 +731,7 @@ export default function MobileUI(props: MobileUIProps) {
       </Sheet>
 
       <Sheet open={sheet === 'type'} title="Chart type" onClose={close}>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           {STYLES.map((s) => (
             <button
               key={s.id}
@@ -746,21 +751,13 @@ export default function MobileUI(props: MobileUIProps) {
   );
 }
 
-function Row({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: 'up' | 'down';
-}) {
+function Row({ label, value, tone }: { label: string; value: string; tone?: 'up' | 'down' }) {
   return (
-    <div className="flex items-baseline justify-between py-[3px]">
-      <span className="text-[#787b86]">{label}</span>
+    <div className="flex items-baseline justify-between gap-3 py-[3px]">
+      <span className="flex-none text-white/45">{label}</span>
       <span
-        className="font-semibold tabular-nums"
-        style={{ color: tone === 'up' ? '#089981' : tone === 'down' ? '#f23645' : '#d1d4dc' }}
+        className="min-w-0 truncate font-semibold tabular-nums"
+        style={{ color: tone === 'up' ? '#089981' : tone === 'down' ? '#f23645' : '#dfe2e9' }}
       >
         {value}
       </span>
