@@ -564,6 +564,17 @@ export default function App() {
     setWorkingOrders(next.workingOrders);
   }, []);
 
+  /** Click the qty chip on an order label: resize the working order in place. */
+  const setOrderQtyById = useCallback((id: string, qty: number) => {
+    const q = Math.max(1, Math.round(qty));
+    const next = {
+      ...execRef.current,
+      workingOrders: execRef.current.workingOrders.map((o) => (o.id === id ? { ...o, qty: q } : o)),
+    };
+    execRef.current = next;
+    setWorkingOrders(next.workingOrders);
+  }, []);
+
   /** Drag an order line on the chart: re-price a working order in place. */
   const moveOrder = useCallback((id: string, price: number) => {
     const next = {
@@ -949,6 +960,7 @@ export default function App() {
             onRemoveBracket={removeBracket}
             onCancelOrder={cancelOrder}
             onMoveOrder={moveOrder}
+            onSetOrderQty={setOrderQtyById}
             settings={chartSettings}
             countdown={countdown}
             livePrice={livePrice}

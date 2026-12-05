@@ -99,6 +99,7 @@ export interface TVChartProps {
   onRemoveBracket: (which: 'tp' | 'sl') => void;
   onCancelOrder: (id: string) => void;
   onMoveOrder?: (id: string, price: number) => void;
+  onSetOrderQty?: (id: string, qty: number) => void;
   onCreateOrderFromDrawing: (d: DrawingObject) => void;
   settings: ChartSettings;
   countdown: number;
@@ -202,6 +203,7 @@ export default function TVChart(props: TVChartProps) {
     onRemoveBracket,
     onCancelOrder,
     onMoveOrder,
+    onSetOrderQty,
     onCreateOrderFromDrawing,
     settings,
     countdown,
@@ -261,6 +263,24 @@ export default function TVChart(props: TVChartProps) {
   const followRef = useRef(true);
   const prevLenRef = useRef(0);
   const lastTfRef = useRef(tf);
+  const [orderQtyEdit, setOrderQtyEdit] = useState<{
+    id: string;
+    x: number;
+    y: number;
+    w: number;
+    value: string;
+  } | null>(null);
+  const orderQtyEditRef = useRef(orderQtyEdit);
+  orderQtyEditRef.current = orderQtyEdit;
+  // commit the edited order size (never call the parent from inside a state updater)
+  const commitOrderQty = useCallback(() => {
+    const cur = orderQtyEditRef.current;
+    if (cur) {
+      const n = Math.max(1, Math.round(Number(cur.value)));
+      if (Number.isFinite(n) && n > 0) onSetOrderQty?.(cur.id, n);
+    }
+    setOrderQtyEdit(null);
+  }, [onSetOrderQty]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const selectedOrderIdRef = useRef<string | null>(null);
   selectedOrderIdRef.current = selectedOrderId;
@@ -1049,6 +1069,17 @@ export default function TVChart(props: TVChartProps) {
       const name = `${isBuy ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'limit' : 'stop'}`;
       // TradingView pins the labels just left of the price scale
       const box = tvOrderLabel(ctx, plotW - OVERLAY_GAP, y, String(ord.qty), name, color, BG, 'right');
+      // the qty cell is clickable: edit the order size in place
+      ctx.font = AXIS_FONT;
+      const qtyW = ctx.measureText(String(ord.qty)).width;
+      hotspotsRef.current.push({
+        x: box.x0,
+        y: y - 10,
+        w: qtyW + 14,
+        h: 20,
+        action: 'editOrderQty',
+        payload: ord.id,
+      });
       hotspotsRef.current.push({
         x: box.x0,
         y: y - 10,
@@ -1577,6 +1608,15 @@ export default function TVChart(props: TVChartProps) {
         else if (hs.action === 'cancelOrder' && hs.payload) {
           onCancelOrder(hs.payload);
           setSelectedOrderId((cur) => (cur === hs.payload ? null : cur));
+        } else if (hs.action === 'editOrderQty' && hs.payload) {
+          const ord = workingOrders.find((o) => o.id === hs.payload);
+          setOrderQtyEdit({
+            id: hs.payload,
+            x: hs.x,
+            y: hs.y,
+            w: hs.w,
+            value: String(ord?.qty ?? 1),
+          });
         } else if (hs.action === 'selectOrder' && hs.payload) {
           setSelectedOrderId(hs.payload);
           dragRef.current = {
@@ -1879,7 +1919,17 @@ export default function TVChart(props: TVChartProps) {
     const { x, y } = localPoint(e);
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag) return;
+    if (drag) {
+      if (drag.kind === 'order' && drag.id) {
+        const moved = Math.hypot(x - drag.startX, y - drag.startY) > 3;
+        if (moved) {
+          // commit the exact drop point and release the selection so nothing stays dimmed
+          onMoveOrder?.(drag.id, snapToTick(yToPrice(y)));
+          setSelectedOrderId(null);
+        }
+      }
+      return;
+    }
     if (activeTool === 'crosshair') return;
 
     const draft = draftRef.current;
@@ -2011,6 +2061,34 @@ export default function TVChart(props: TVChartProps) {
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       />
+      {/* inline order-size editor (click the qty chip on an order label) */}
+      {orderQtyEdit && (
+        <input
+          autoFocus
+          value={orderQtyEdit.value}
+          inputMode="numeric"
+          onChange={(e) =>
+            setOrderQtyEdit((cur) =>
+              cur ? { ...cur, value: e.target.value.replace(/[^0-9]/g, '').slice(0, 5) } : cur
+            )
+          }
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') commitOrderQty();
+            else if (e.key === 'Escape') setOrderQtyEdit(null);
+          }}
+          onBlur={commitOrderQty}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute z-30 rounded-[3px] border border-[#2962ff] bg-[#0c0e15] text-center text-[12px] text-white outline-none"
+          style={{
+            left: orderQtyEdit.x,
+            top: orderQtyEdit.y,
+            width: Math.max(26, orderQtyEdit.w),
+            height: 20,
+            padding: 0,
+          }}
+        />
+      )}
       {/* status line / OHLC legend */}
       {settings.showLegend && (
         <div className="pointer-events-none absolute left-3 top-2 flex flex-col gap-0.5 text-[12px] leading-[18px]">
@@ -2303,7 +2381,7 @@ function tvQtyChip(
   ctx.font = AXIS_FONT;
   const tw = ctx.measureText(qty).width;
   const padX = 11;
-  const h = 21;
+  const h = 19;
   const r = 4;
   const w = Math.round(tw + padX * 2);
   const x0 = Math.round(x);
@@ -2339,21 +2417,28 @@ function tvPnlChip(
   ctx.font = AXIS_FONT;
   const tw = ctx.measureText(text).width;
   const padX = 10;
-  const h = 18;
+  const h = 19;
   const r = 4;
   const w = Math.round(tw + padX * 2);
   const x0 = Math.round(x);
   const y0 = Math.round(y - h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x0 + w - r, y0);
-  ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
-  ctx.lineTo(x0 + w, y0 + h - r);
-  ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
-  ctx.lineTo(x0, y0 + h);
-  ctx.closePath();
+  // flat left edge (tucked against the qty chip), rounded right edge
+  const path = (px: number, py: number, pw: number, ph: number) => {
+    const rr = Math.min(r, ph / 2);
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + pw - rr, py);
+    ctx.quadraticCurveTo(px + pw, py, px + pw, py + rr);
+    ctx.lineTo(px + pw, py + ph - rr);
+    ctx.quadraticCurveTo(px + pw, py + ph, px + pw - rr, py + ph);
+    ctx.lineTo(px, py + ph);
+    ctx.closePath();
+  };
+  path(x0, y0, w, h);
   ctx.fillStyle = bg;
   ctx.fill();
+  // stroke inset by half a pixel so the outer box measures exactly h tall
+  path(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
   ctx.strokeStyle = border;
   ctx.lineWidth = 1;
   ctx.stroke();
