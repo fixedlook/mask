@@ -1246,17 +1246,24 @@ export default function TVChart(props: TVChartProps) {
     }
 
     // ---------- execution marks: TradingView's stroked arrows + `qty @ price` labels ----------
-    const drawExecMark = (xRaw: number, price: number, buy: boolean, qty: number) => {
-      const y = priceToY(price);
-      if (!Number.isFinite(xRaw) || !Number.isFinite(y)) return;
-      if (xRaw < -40 || xRaw > plotW + 40 || y < -40 || y > plotH + 40) return;
+    const drawExecMark = (ts: number, price: number, buy: boolean, qty: number) => {
+      if (!candles.length) return;
+      // snap to the candle that actually contains the fill (never the not-yet-formed next one)
+      const idx = Math.max(0, Math.min(candles.length - 1, Math.floor(timeToIndexFloat(ts))));
+      const bar = candles[idx];
+      const xRaw = xFor(idx);
+      const priceY = priceToY(price);
+      // clear the whole candle — body *and* wick — before the arrow starts
+      const anchorY = buy ? Math.max(priceY, yFor(bar.low)) : Math.min(priceY, yFor(bar.high));
+      if (!Number.isFinite(xRaw) || !Number.isFinite(anchorY)) return;
+      if (xRaw < -40 || xRaw > plotW + 40 || anchorY < -40 || anchorY > plotH + 40) return;
       const x = Math.round(xRaw) + 0.5;
       const color = buy ? ORDER_BUY : ORDER_SELL;
-      const py = Math.round(y);
+      const py = Math.round(anchorY);
       const shaft = 15;
       const head = 6;
-      // breathing room between the candle and the arrow
-      const gap = 9;
+      // breathing room measured from the wick tip, not just the fill price
+      const gap = 11;
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
@@ -1264,7 +1271,6 @@ export default function TVChart(props: TVChartProps) {
       ctx.lineJoin = 'round';
       ctx.beginPath();
       if (buy) {
-        // below the fill, pointing up at the execution price
         const tip = py + gap;
         ctx.moveTo(x, tip + shaft);
         ctx.lineTo(x, tip);
@@ -1272,7 +1278,6 @@ export default function TVChart(props: TVChartProps) {
         ctx.lineTo(x, tip);
         ctx.lineTo(x + head, tip + head);
       } else {
-        // above the fill, pointing down at the execution price
         const tip = py - gap;
         ctx.moveTo(x, tip - shaft);
         ctx.lineTo(x, tip);
@@ -1289,7 +1294,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.font = AXIS_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const ty = buy ? py + gap + shaft + 12 : py - gap - shaft - 12;
+      const ty = buy ? py + gap + shaft + 13 : py - gap - shaft - 13;
       if (ty < 6 || ty > plotH - 6) {
         ctx.restore();
         return;
@@ -1316,14 +1321,14 @@ export default function TVChart(props: TVChartProps) {
     for (const t of closedTrades.slice(0, 120)) {
       const long = t.side === 'long';
       if (markReaches(`${t.id}:in`, t.entryTime)) {
-        drawExecMark(timeToX(t.entryTime), t.entryPrice, long, t.qty);
+        drawExecMark(t.entryTime, t.entryPrice, long, t.qty);
       }
       if (markReaches(`${t.id}:out`, t.exitTime)) {
-        drawExecMark(timeToX(t.exitTime), t.exitPrice, !long, t.qty);
+        drawExecMark(t.exitTime, t.exitPrice, !long, t.qty);
       }
     }
     if (position && markReaches(`pos:${position.id}:in`, position.openedAt)) {
-      drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long', position.qty);
+      drawExecMark(position.openedAt, position.avgEntry, position.side === 'long', position.qty);
     }
 
     // ---------- axes chrome ----------
