@@ -36,7 +36,8 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   Scales use TradingView's own 12 px UI font stack for crisp, native-looking numerals and share the chart
   background (no grey axis column, no separator line). Executions are marked exactly like TradingView: a stroked
   **blue up arrow for buys** below the fill and a **red down arrow for sells** above it, each with a
-  `14 @ 27,008.8` label, and marks past the replay cursor disappear when you rewind.
+  `14 @ 27,008.8` label. Marks past the replay cursor are deleted for good when you rewind, so scrubbing
+  back and forward never resurrects them.
 - Orders and positions are drawn TradingView-style, 1:1 with the platform: working orders get a dashed
   **buy = blue / sell = red** line, a pointed-tab `14 | Sell limit` label and a matching outlined price tag on the
   scale; an open position shows a filled qty chip butted against an outlined P&L chip (`-1,737.40 USD`) on its

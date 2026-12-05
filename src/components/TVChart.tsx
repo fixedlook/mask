@@ -281,6 +281,8 @@ export default function TVChart(props: TVChartProps) {
     }
     setOrderQtyEdit(null);
   }, [onSetOrderQty]);
+  // marks that were hidden because the replay cursor went back past them stay gone for good
+  const retiredMarksRef = useRef<Set<string>>(new Set());
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const selectedOrderIdRef = useRef<string | null>(null);
   selectedOrderIdRef.current = selectedOrderId;
@@ -1253,6 +1255,8 @@ export default function TVChart(props: TVChartProps) {
       const py = Math.round(y);
       const shaft = 15;
       const head = 6;
+      // breathing room between the candle and the arrow
+      const gap = 9;
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
@@ -1261,7 +1265,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.beginPath();
       if (buy) {
         // below the fill, pointing up at the execution price
-        const tip = py + 2;
+        const tip = py + gap;
         ctx.moveTo(x, tip + shaft);
         ctx.lineTo(x, tip);
         ctx.moveTo(x - head, tip + head);
@@ -1269,7 +1273,7 @@ export default function TVChart(props: TVChartProps) {
         ctx.lineTo(x + head, tip + head);
       } else {
         // above the fill, pointing down at the execution price
-        const tip = py - 2;
+        const tip = py - gap;
         ctx.moveTo(x, tip - shaft);
         ctx.lineTo(x, tip);
         ctx.moveTo(x - head, tip - head);
@@ -1285,7 +1289,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.font = AXIS_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const ty = buy ? py + shaft + 13 : py - shaft - 13;
+      const ty = buy ? py + gap + shaft + 12 : py - gap - shaft - 12;
       if (ty < 6 || ty > plotH - 6) {
         ctx.restore();
         return;
@@ -1298,14 +1302,27 @@ export default function TVChart(props: TVChartProps) {
       ctx.restore();
     };
 
-    // only marks that have actually happened at the replay cursor — rewinding hides the future
+    // Marks ahead of the replay cursor are hidden — and retired for good, so scrubbing back and
+    // forward never brings them back.
     const cursorTs = currentTs || candles[candles.length - 1]?.time || Infinity;
+    const markReaches = (key: string, time: number) => {
+      if (retiredMarksRef.current.has(key)) return false;
+      if (time > cursorTs) {
+        if (time > cursorTs + 61) retiredMarksRef.current.add(key);
+        return false;
+      }
+      return true;
+    };
     for (const t of closedTrades.slice(0, 120)) {
       const long = t.side === 'long';
-      if (t.entryTime <= cursorTs) drawExecMark(timeToX(t.entryTime), t.entryPrice, long, t.qty);
-      if (t.exitTime <= cursorTs) drawExecMark(timeToX(t.exitTime), t.exitPrice, !long, t.qty);
+      if (markReaches(`${t.id}:in`, t.entryTime)) {
+        drawExecMark(timeToX(t.entryTime), t.entryPrice, long, t.qty);
+      }
+      if (markReaches(`${t.id}:out`, t.exitTime)) {
+        drawExecMark(timeToX(t.exitTime), t.exitPrice, !long, t.qty);
+      }
     }
-    if (position && position.openedAt <= cursorTs) {
+    if (position && markReaches(`pos:${position.id}:in`, position.openedAt)) {
       drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long', position.qty);
     }
 
