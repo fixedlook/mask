@@ -37,10 +37,14 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   background (no grey axis column, no separator line), and filled execution arrows mark every fill on the chart
   — **blue up arrows for buys, red down arrows for sells** (entries and exits of closed trades plus the open
   position).
-- Orders and positions are drawn TradingView-style: working orders get a dashed **buy = blue / sell = red** line
-  with an outlined `14 | Sell limit` label and a matching outlined price tag on the scale; an open position shows
-  a filled blue qty chip plus an outlined P&L chip (`-1,737.40 usd`) on its solid entry line, with a filled price
-  tag. Take-profit and stop-loss brackets keep their green / red identity.
+- Orders and positions are drawn TradingView-style, 1:1 with the platform: working orders get a dashed
+  **buy = blue / sell = red** line, a tabbed `14 | Sell limit` label pinned to the left of the chart and a matching
+  outlined price tag on the scale; an open position shows a filled qty chip plus an outlined P&L chip
+  (`-1,737.40 USD`) on its solid entry line, with a filled price tag. Take-profit and stop-loss brackets keep
+  their green / red identity.
+- The trading panel and the bottom panel are freely resizable by dragging their splitters — anywhere from a
+  sliver down to **completely collapsed** (0 px, panel disappears, chart takes the whole window) up to almost the
+  full viewport. Sizes persist in localStorage and re-clamp on window resize.
   The default look is TradingView's black theme: `#000` background, monochrome `#d1d4dc` candles, thin vertical
   rules only on session / month boundaries (like TradingView) and no horizontal grid lines.
 - TradingView-style left drawing rail: 44 px, flat hover states, thin line glyphs for every tool, with magnet,
