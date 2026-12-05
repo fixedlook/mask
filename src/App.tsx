@@ -564,6 +564,16 @@ export default function App() {
     setWorkingOrders(next.workingOrders);
   }, []);
 
+  /** Drag an order line on the chart: re-price a working order in place. */
+  const moveOrder = useCallback((id: string, price: number) => {
+    const next = {
+      ...execRef.current,
+      workingOrders: execRef.current.workingOrders.map((o) => (o.id === id ? { ...o, price } : o)),
+    };
+    execRef.current = next;
+    setWorkingOrders(next.workingOrders);
+  }, []);
+
   const updateTrade = useCallback((id: string, patch: Partial<ClosedTrade>) => {
     const next = {
       ...execRef.current,
@@ -938,6 +948,7 @@ export default function App() {
             onModifyPosition={modifyPosition}
             onRemoveBracket={removeBracket}
             onCancelOrder={cancelOrder}
+            onMoveOrder={moveOrder}
             settings={chartSettings}
             countdown={countdown}
             livePrice={livePrice}

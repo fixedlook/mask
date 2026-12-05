@@ -38,10 +38,12 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   — **blue up arrows for buys, red down arrows for sells** (entries and exits of closed trades plus the open
   position).
 - Orders and positions are drawn TradingView-style, 1:1 with the platform: working orders get a dashed
-  **buy = blue / sell = red** line, a tabbed `14 | Sell limit` label pinned to the left of the chart and a matching
-  outlined price tag on the scale; an open position shows a filled qty chip plus an outlined P&L chip
-  (`-1,737.40 USD`) on its solid entry line, with a filled price tag. Take-profit and stop-loss brackets keep
-  their green / red identity.
+  **buy = blue / sell = red** line, a pointed-tab `14 | Sell limit` label and a matching outlined price tag on the
+  scale; an open position shows a filled qty chip butted against an outlined P&L chip (`-1,737.40 USD`) on its
+  solid entry line, with a filled price tag. Labels sit just left of the price scale, exactly like TradingView.
+  Take-profit and stop-loss brackets keep their green / red identity.
+- Click an order line (or its label) to select it: everything else dims, a ⊖ button cancels the order and the line
+  can be dragged up/down — it re-prices on the tick grid and the scale tag follows live.
 - The trading panel and the bottom panel are freely resizable by dragging their splitters — anywhere from a
   sliver down to **completely collapsed** (0 px, panel disappears, chart takes the whole window) up to almost the
   full viewport. Sizes persist in localStorage and re-clamp on window resize.
