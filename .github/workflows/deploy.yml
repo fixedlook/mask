@@ -31,10 +31,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}/pages"
+          code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$api")
+          echo "Pages status -> HTTP $code"
+          if [ "$code" = "200" ]; then
+            echo "Pages is already enabled"
+            exit 0
+          fi
           code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" \
+            -H "Accept: application/vnd.github+json" "$api" \
             -d '{"build_type":"workflow"}')
           echo "Pages enable -> HTTP $code"
           cat /tmp/pages.json || true
