@@ -27,7 +27,7 @@ import {
   monthName,
 } from '../engine/format';
 
-const AXIS_W = 72;
+const AXIS_W = 76;
 const AXIS_H = 28;
 const UP = '#089981';
 const DOWN = '#f23645';
@@ -37,6 +37,12 @@ const MUTED = '#787b86';
 const BORDER = '#2a2e39';
 const BG = '#131722';
 const BLUE = '#2962ff';
+
+// TradingView's UI font stack — used for every canvas label so the scales look native
+const FONT_STACK =
+  '-apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif';
+const AXIS_FONT = `12px ${FONT_STACK}`;
+const SMALL_FONT = `11px ${FONT_STACK}`;
 
 function isLight(hex: string): boolean {
   const m = hex.replace('#', '');
@@ -350,16 +356,17 @@ export default function TVChart(props: TVChartProps) {
     }
   }, [viewNonce, candles.length, resetView]);
 
-  // Snap back to the right edge when playback starts / steps (zoom level is preserved)
+  // Follow the live edge when playback starts / steps — but only if the user has not panned
+  // away. Pressing play must never yank a manually scrolled chart back into place.
   useEffect(() => {
     if (prevFollowNonce.current === followNonce) return;
     prevFollowNonce.current = followNonce;
     const len = candles.length;
     if (len === 0) return;
+    if (!followRef.current) return;
     const v = viewRef.current;
     const count = Math.max(MIN_BARS, v.end - v.start);
     setView({ start: len + 6 - count, end: len + 6 });
-    followRef.current = true;
   }, [followNonce, candles.length]);
 
   // Time-range zoom (1D / 5D / 1M … buttons in the toolbar)
@@ -492,10 +499,10 @@ export default function TVChart(props: TVChartProps) {
   );
 
   const priceToY = useCallback(
-    (p: number) =>
-      (p - geometryRef.current.topPrice) /
-        Math.max(1e-9, geometryRef.current.topPrice - geometryRef.current.bottomPrice) *
-        plot.h,
+    (p: number) => {
+      const g = geometryRef.current;
+      return ((g.topPrice - p) / Math.max(1e-9, g.topPrice - g.bottomPrice)) * plot.h;
+    },
     [plot.h]
   );
 
@@ -725,7 +732,7 @@ export default function TVChart(props: TVChartProps) {
     ctx.strokeStyle = GRID;
     ctx.lineWidth = 1;
     ctx.fillStyle = AXIS_TEXT;
-    ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    ctx.font = AXIS_FONT;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     const firstP = Math.ceil(bottomPrice / priceStep) * priceStep;
@@ -738,7 +745,7 @@ export default function TVChart(props: TVChartProps) {
         ctx.stroke();
       }
       ctx.fillStyle = AXIS_TEXT;
-      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 7, y);
+      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 8, Math.round(y));
     }
 
     // ---------- time grid + axis labels (aligned to round clock times, TradingView style) ----------
@@ -910,7 +917,7 @@ export default function TVChart(props: TVChartProps) {
     if (settings.showWatermark) {
       ctx.save();
       ctx.fillStyle = WATERMARK;
-      ctx.font = '700 40px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = `700 40px ${FONT_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('NQ1!', plotW * 0.5, plotH * 0.5);
@@ -959,7 +966,7 @@ export default function TVChart(props: TVChartProps) {
             : `${formatNQPrice(p0.price)} → ${formatNQPrice(p1.price)}  ·  ${Math.abs(ticks)} ticks  ·  $${Math.abs(dollars).toFixed(0)}`;
         const x = timeToX(p1.time);
         const y = priceToY(p1.price);
-        ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+        ctx.font = SMALL_FONT;
         const wpx = ctx.measureText(msg).width + 14;
         ctx.fillStyle = 'rgba(30,34,45,0.96)';
         roundRect(ctx, clamp(x + 12, 4, plotW - wpx - 4), clamp(y - 30, 4, plotH - 26), wpx, 22, 4);
@@ -1096,42 +1103,54 @@ export default function TVChart(props: TVChartProps) {
       );
     }
 
-    // ---------- closed trade markers ----------
-    if (closedTrades.length) {
-      const recent = closedTrades.slice(0, 80);
-      for (const t of recent) {
-        const xe = timeToX(t.entryTime);
-        const xx = timeToX(t.exitTime);
-        if (xe < -20 || xe > plotW + 20) continue;
-        const ye = priceToY(t.entryPrice);
-        if (ye < -20 || ye > plotH + 20) continue;
-        const long = t.side === 'long';
-        ctx.fillStyle = long ? 'rgba(8,153,129,0.9)' : 'rgba(242,54,69,0.9)';
-        ctx.beginPath();
-        if (long) {
-          ctx.moveTo(xe, ye + 4);
-          ctx.lineTo(xe - 5, ye + 13);
-          ctx.lineTo(xe + 5, ye + 13);
-        } else {
-          ctx.moveTo(xe, ye - 4);
-          ctx.lineTo(xe - 5, ye - 13);
-          ctx.lineTo(xe + 5, ye - 13);
-        }
+    // ---------- execution marks (TradingView-style buy / sell arrows) ----------
+    const drawExecMark = (xRaw: number, price: number, buy: boolean) => {
+      const y = priceToY(price);
+      if (!Number.isFinite(xRaw) || !Number.isFinite(y)) return;
+      if (xRaw < -16 || xRaw > plotW + 16 || y < -16 || y > plotH + 16) return;
+      const x = Math.round(xRaw) + 0.5;
+      const color = buy ? '#2962ff' : '#f23645';
+      const half = 5.5;
+      const len = 10;
+      const py = Math.round(y);
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (buy) {
+        // blue arrow under the fill, tip touching the execution price
+        ctx.moveTo(x, py);
+        ctx.lineTo(x - half, py + len);
+        ctx.lineTo(x + half, py + len);
         ctx.closePath();
         ctx.fill();
-
-        const yx = priceToY(t.exitPrice);
-        if (xx >= -20 && xx <= plotW + 20) {
-          ctx.strokeStyle = 'rgba(209,212,220,0.7)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(xx - 3.5, yx - 3.5);
-          ctx.lineTo(xx + 3.5, yx + 3.5);
-          ctx.moveTo(xx + 3.5, yx - 3.5);
-          ctx.lineTo(xx - 3.5, yx + 3.5);
-          ctx.stroke();
-        }
+        ctx.beginPath();
+        ctx.moveTo(x, py + len + 1);
+        ctx.lineTo(x, py + len + 7);
+        ctx.stroke();
+      } else {
+        // red arrow above the fill, tip touching the execution price
+        ctx.moveTo(x, py);
+        ctx.lineTo(x - half, py - len);
+        ctx.lineTo(x + half, py - len);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x, py - len - 1);
+        ctx.lineTo(x, py - len - 7);
+        ctx.stroke();
       }
+      ctx.restore();
+    };
+
+    for (const t of closedTrades.slice(0, 120)) {
+      const long = t.side === 'long';
+      drawExecMark(timeToX(t.entryTime), t.entryPrice, long);
+      drawExecMark(timeToX(t.exitTime), t.exitPrice, !long);
+    }
+    if (position) {
+      drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long');
     }
 
     // ---------- last price line ----------
@@ -1170,19 +1189,19 @@ export default function TVChart(props: TVChartProps) {
     ctx.stroke();
 
     // re-draw axis labels over the panels
-    ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    ctx.font = AXIS_FONT;
     ctx.fillStyle = AXIS_TEXT;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (let p = firstP; p <= topPrice; p += priceStep) {
       const y = yFor(p);
       if (y < 0 || y > plotH) continue;
-      if (lastTag && Math.abs(y - lastTag.y) < 11) continue;
-      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 7, y);
+      if (lastTag && Math.abs(y - lastTag.y) < 12) continue;
+      ctx.fillText(formatNQPrice(p), plotW + AXIS_W - 8, Math.round(y));
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    const clockFont = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    const clockFont = SMALL_FONT;
     const clockTs = currentTs || candles[candles.length - 1]?.time || Math.floor(Date.now() / 1000);
     const clockText = `${formatTimeHHMMSS(clockTs, timezone)} ${getUtcOffsetLabel(clockTs, timezone)}`;
     ctx.font = clockFont;
@@ -1190,11 +1209,11 @@ export default function TVChart(props: TVChartProps) {
     const clockLeft = settings.showTimezone ? w - 8 - clockW - 12 : plotW;
     for (const tk of timeTicks) {
       const x = Math.round(tk.x) + 0.5;
-      if (x < 20 || x > plotW - 50) continue;
-      ctx.font = clockFont;
+      if (x < 24 || x > plotW - 50) continue;
+      ctx.font = AXIS_FONT;
       if (x + ctx.measureText(tk.label).width / 2 > clockLeft - 4) continue;
-      ctx.fillStyle = AXIS_MUTED;
-      ctx.fillText(tk.label, x, plotH + 8);
+      ctx.fillStyle = AXIS_TEXT;
+      ctx.fillText(tk.label, x, plotH + 6);
     }
 
     // last price tag on the price axis (drawn after the axis panel so it stays visible)
@@ -1203,10 +1222,10 @@ export default function TVChart(props: TVChartProps) {
       roundRect(ctx, plotW + 1, lastTag.y - 9, AXIS_W - 2, 19, 2);
       ctx.fill();
       ctx.fillStyle = isLight(lastTag.isUp ? UP : DOWN) ? '#131722' : '#fff';
-      ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = AXIS_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(formatNQPrice(lastTag.price), plotW + AXIS_W / 2, lastTag.y + 0.5);
+      ctx.fillText(formatNQPrice(lastTag.price), plotW + AXIS_W / 2, Math.round(lastTag.y));
     }
 
     // clock + UTC offset at the right end of the time axis (TradingView style)
@@ -1232,7 +1251,7 @@ export default function TVChart(props: TVChartProps) {
       roundRect(ctx, clockLeft - 50, plotH + 4, 44, 19, 3);
       ctx.fill();
       ctx.fillStyle = TAG_FG;
-      ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = SMALL_FONT;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(cd, clockLeft - 28, plotH + 13.5);
@@ -1271,7 +1290,7 @@ export default function TVChart(props: TVChartProps) {
       roundRect(ctx, plotW + 1, hov.y - 9, AXIS_W - 2, 19, 2);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = SMALL_FONT;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(formatNQPrice(pAt), plotW + 8, hov.y + 0.5);
@@ -1279,7 +1298,7 @@ export default function TVChart(props: TVChartProps) {
       // time tag
       const tAt = xToTime(hov.x);
       const label = formatTimeHHMMSS(tAt, timezone);
-      ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = SMALL_FONT;
       const tw = ctx.measureText(label).width + 16;
       const tx = clamp(hov.x - tw / 2, 0, plotW - tw);
       ctx.fillStyle = '#363a45';
@@ -2087,7 +2106,7 @@ function drawPill(
   align: 'left' | 'right' = 'right',
   withX = false
 ) {
-  ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+  ctx.font = SMALL_FONT;
   const tw = ctx.measureText(text).width;
   const padding = 8;
   const w = tw + padding * 2 + (withX ? 16 : 0);
@@ -2157,7 +2176,7 @@ function drawDrawing(ctx: CanvasRenderingContext2D, d: DrawingObject, c: DrawCtx
   } else if (d.type === 'text') {
     const x = timeToX(pts[0].time);
     const y = priceToY(pts[0].price);
-    ctx.font = '12px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    ctx.font = `12px ${FONT_STACK}`;
     ctx.fillStyle = d.color;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -2190,7 +2209,7 @@ function drawDrawing(ctx: CanvasRenderingContext2D, d: DrawingObject, c: DrawCtx
       ctx.moveTo(left, y);
       ctx.lineTo(Math.max(right, left + 120), y);
       ctx.stroke();
-      ctx.font = '10px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font = `10px ${FONT_STACK}`;
       ctx.fillStyle = hexA(d.color, 0.95);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
@@ -2248,7 +2267,7 @@ function drawDrawing(ctx: CanvasRenderingContext2D, d: DrawingObject, c: DrawCtx
     roundRect(ctx, right + 4, yTp - 9, 118, 18, 3);
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    ctx.font = SMALL_FONT;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(`+${rewardTicks}t  $${(reward * NQ_SPEC.pointValue * qty).toFixed(0)}`, right + 11, yTp);
@@ -2261,7 +2280,7 @@ function drawDrawing(ctx: CanvasRenderingContext2D, d: DrawingObject, c: DrawCtx
 
     // R:R badge near top right of the position box
     const badgeY = Math.min(yTp, ySl) - 26;
-    ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+    ctx.font = SMALL_FONT;
     const badgeText = `Risk/Reward  ${rr.toFixed(2)}`;
     const bw = ctx.measureText(badgeText).width + 16;
     ctx.fillStyle = 'rgba(30,34,45,0.95)';
@@ -2322,7 +2341,7 @@ function drawDrawing(ctx: CanvasRenderingContext2D, d: DrawingObject, c: DrawCtx
 }
 
 function tag(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string) {
-  ctx.font = '10px -apple-system, "Trebuchet MS", Arial, sans-serif';
+  ctx.font = `10px ${FONT_STACK}`;
   const w = ctx.measureText(text).width + 8;
   ctx.fillStyle = bg;
   roundRect(ctx, x, y - 7, w, 15, 2);

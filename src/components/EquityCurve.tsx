@@ -35,7 +35,8 @@ export default function EquityCurve({ trades, startingBalance, height = 84 }: Pr
 
     if (trades.length === 0) {
       ctx.fillStyle = '#787b86';
-      ctx.font = '11px -apple-system, "Trebuchet MS", Arial, sans-serif';
+      ctx.font =
+        '11px -apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif';
       ctx.fillText('No closed trades yet', 8, h / 2);
       return;
     }

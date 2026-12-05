@@ -33,6 +33,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   navigation (wheel scrolls through time, Ctrl/⌘ + wheel zooms at the cursor, drag the price axis to stretch
   price, drag the time axis to stretch time, double-click the price axis to reset), crosshair with axis tags,
   live price line with axis tag, bar countdown and a TradingView-style clock + UTC offset in the time axis.
+  Scales use TradingView's own 12 px UI font stack for crisp, native-looking numerals, and filled execution
+  arrows mark every fill on the chart — **blue up arrows for buys, red down arrows for sells** (entries and
+  exits of closed trades plus the open position).
   The default look is TradingView's black theme: `#000` background, monochrome `#d1d4dc` candles, thin vertical
   rules only on session / month boundaries (like TradingView) and no horizontal grid lines.
 - TradingView-style left drawing rail: 44 px, flat hover states, thin line glyphs for every tool, with magnet,
@@ -42,7 +45,8 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   clicking the candles jumps straight to the candle-colors tab of the settings dialog.
 - Range buttons (`1D 5D 1M 3M 6M 1Y All`) zoom the visible window to the last day/week/month/… of data.
 - Floating replay bar: compact, centred by default, draggable anywhere over the chart (drag the grip), position
-  remembered across reloads.
+  remembered across reloads. Playing, stepping or rewinding never scrolls a chart you panned away: the view only
+  follows the live edge when you are already sitting on it.
 - Full **Chart settings** dialog (gear in the toolbar or "Chart settings…" in the chart-style menu):
   background and horizontal/vertical grid colors (toggled separately), candle body/wick/border colors with
   themes, what to show (grid, watermark, volume, status line, countdown, timezone label, price line/tag,
