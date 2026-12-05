@@ -955,10 +955,10 @@ export default function App() {
   if (mobile) {
     return (
       <div
-        className="relative flex w-screen flex-col overflow-hidden bg-[#000000] font-sans text-[#d1d4dc]"
-        style={{ height: '100dvh' }}
+        className="relative flex w-full flex-col overflow-hidden overscroll-none bg-[#000000] font-sans text-[#d1d4dc]"
+        style={{ height: '100dvh', maxHeight: '100dvh' }}
       >
-        <div className="relative flex min-h-0 flex-1 flex-col pb-[calc(62px+env(safe-area-inset-bottom))]">
+        <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden pb-[calc(64px+env(safe-area-inset-bottom))]">
           {chartEl}
 
           {/* toasts */}
