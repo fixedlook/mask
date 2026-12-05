@@ -100,3 +100,20 @@ src/
   types.ts             shared types, NQ contract spec
 public/data/           bundled binary NQ history
 ```
+
+## Hosting
+
+The app is a fully static bundle — no server, no database, everything (including the bundled NQ history and your
+saved sessions in IndexedDB) lives in the browser.
+
+```bash
+npm run build          # -> dist/
+npm run site           # serves dist/ on http://0.0.0.0:8080
+```
+
+`vite.config.ts` uses a relative `base`, so the same `dist/` works at the domain root, in the sandbox preview, and
+under a sub-path such as `https://<user>.github.io/mask/`.
+
+**.github/workflows/deploy.yml** builds and publishes `dist/` to GitHub Pages on every push to the working branch.
+GitHub Pages has to be enabled once for the repository (Settings → Pages → Source: *GitHub Actions*); on a private
+repository that requires a paid GitHub plan, otherwise make the repository public.
