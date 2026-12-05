@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   invertWheel: false,
 };
 
-const KEY = 'nq-chart-settings-v3';
+const KEY = 'nq-chart-settings-v4';
 
 export function loadSettings(): ChartSettings {
   try {

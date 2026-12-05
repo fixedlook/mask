@@ -36,7 +36,7 @@ import { getAllDatasets, getAllSessions, saveSession, deleteSession, deleteDatas
 import { importCsvFile, loadAllData } from './engine/dataLoader';
 import { formatFullTime, TIMEZONES } from './engine/format';
 import { ChartSettings, loadSettings, saveSettings } from './chartSettings';
-import SettingsDialog from './components/SettingsDialog';
+import SettingsDialog, { SettingsTabId } from './components/SettingsDialog';
 
 const DEFAULT_BALANCE = 100000;
 const COMMISSION_PER_SIDE = 2.1;
@@ -66,6 +66,14 @@ export default function App() {
   const [timezone, setTimezone] = useState('America/New_York');
   const [chartSettings, setChartSettings] = useState<ChartSettings>(() => loadSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance');
+  const [settingsTabSignal, setSettingsTabSignal] = useState(0);
+
+  const openSettings = useCallback((tab: SettingsTabId = 'appearance') => {
+    setSettingsTab(tab);
+    setSettingsTabSignal((v) => v + 1);
+    setSettingsOpen(true);
+  }, []);
   useEffect(() => {
     saveSettings(chartSettings);
   }, [chartSettings]);
@@ -823,7 +831,7 @@ export default function App() {
         onToggleVolume={() =>
           setChartSettings((s) => ({ ...s, showVolume: !s.showVolume }))
         }
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettings('appearance')}
         sessions={sessions}
         activeSessionId={sessionId}
         onSelectSession={loadSessionById}
@@ -882,6 +890,8 @@ export default function App() {
             magnet={magnet}
             locked={locked}
             onTimezoneClick={() => setTzMenuOpen((v) => !v)}
+            onOpenSettings={openSettings}
+            onPlaceLimit={(side, price) => placeOrder(side, 'limit', orderQty, snapToTick(price), null, null)}
             onCreateOrderFromDrawing={(d) => {
               const entry = d.entryPrice ?? d.points[0]?.price ?? livePrice ?? 0;
               const qty = orderQty;
@@ -928,27 +938,6 @@ export default function App() {
             }}
             progressPct={progressPct}
           />
-
-          {/* floating session / balance strip */}
-          <div className="pointer-events-none absolute right-[80px] top-2 z-20 flex flex-col items-end gap-1 text-[11px]">
-            <div className="pointer-events-auto rounded border border-[#2a2e39] bg-[#1e222d]/95 px-2 py-1 shadow-lg">
-              <div className="flex items-center gap-2">
-                <span className="text-tv-muted">Equity</span>
-                <span className="font-semibold tabular-nums">{formatUSD(balance + panel.unrealized)}</span>
-                <span
-                  className="tabular-nums"
-                  style={{ color: balance + panel.unrealized - startingBalance >= 0 ? '#089981' : '#f23645' }}
-                >
-                  {formatUSD(balance + panel.unrealized - startingBalance, true)}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-[10px] text-tv-muted">
-                <span>{sessionName}</span>
-                <span>·</span>
-                <span className="tabular-nums">{closedTrades.length} trades</span>
-              </div>
-            </div>
-          </div>
 
           {/* timezone picker (bottom-right, TradingView style) */}
           {tzMenuOpen && (
@@ -1052,6 +1041,8 @@ export default function App() {
       <SettingsDialog
         open={settingsOpen}
         settings={chartSettings}
+        initialTab={settingsTab}
+        tabSignal={settingsTabSignal}
         onClose={() => setSettingsOpen(false)}
         onApply={(next) => setChartSettings(next)}
       />

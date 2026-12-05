@@ -153,23 +153,33 @@ function Segmented<T extends string>({
   );
 }
 
+export type SettingsTabId = TabId;
+
 export default function SettingsDialog({
   open,
   settings,
   onClose,
   onApply,
+  initialTab,
+  tabSignal,
 }: {
   open: boolean;
   settings: ChartSettings;
   onClose: () => void;
   onApply: (s: ChartSettings) => void;
+  initialTab?: TabId;
+  tabSignal?: number;
 }) {
-  const [tab, setTab] = useState<TabId>('appearance');
+  const [tab, setTab] = useState<TabId>(initialTab ?? 'appearance');
   const [draft, setDraft] = useState<ChartSettings>(settings);
 
   useEffect(() => {
     if (open) setDraft(settings);
   }, [open, settings]);
+
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab, tabSignal]);
 
   const set = <K extends keyof ChartSettings>(key: K, value: ChartSettings[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));

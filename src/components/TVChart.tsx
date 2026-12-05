@@ -47,6 +47,26 @@ function isLight(hex: string): boolean {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55;
 }
 
+function MenuItem({
+  label,
+  onClick,
+  accent,
+}: {
+  label: string;
+  onClick: () => void;
+  accent?: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex w-full items-center gap-2 px-3 py-[5px] text-left hover:bg-[#2a2e39]"
+      style={accent ? { color: accent } : undefined}
+    >
+      {label}
+    </button>
+  );
+}
+
 export interface TVChartProps {
   bars1m: Candle[];
   preHistory1h: Candle[];
@@ -79,7 +99,16 @@ export interface TVChartProps {
   currentTs: number;
   rangeNonce: number;
   rangeSeconds: number;
+  onOpenSettings: (tab?: 'appearance' | 'candles' | 'scales' | 'volume' | 'mouse') => void;
+  onPlaceLimit: (side: 'buy' | 'sell', price: number) => void;
 }
+
+export type ChartContextMenu = {
+  x: number;
+  y: number;
+  price: number;
+  drawingId: string | null;
+};
 
 interface View {
   start: number;
@@ -172,6 +201,8 @@ export default function TVChart(props: TVChartProps) {
     currentTs,
     rangeNonce,
     rangeSeconds,
+    onOpenSettings,
+    onPlaceLimit,
   } = props;
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -182,6 +213,7 @@ export default function TVChart(props: TVChartProps) {
   viewRef.current = view;
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number; drawingId: string | null } | null>(null);
   const [pointerPos, setPointerPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scaleShift, setScaleShift] = useState(0);
@@ -230,6 +262,24 @@ export default function TVChart(props: TVChartProps) {
       replayActive ? 0 : 1
     );
   }, [bars1m, preHistory1h, tf, replayActive, activeBarIndex]);
+
+  const sessionStarts = useMemo(() => {
+    const days = new Set<number>();
+    const months = new Set<number>();
+    let lastDay = -1;
+    for (let i = 0; i < bars1m.length; i++) {
+      const t = bars1m[i].time;
+      if (t % 3600 !== 0) continue;
+      const dp = getDateParts(t, timezone);
+      const key = dp.year * 10000 + dp.month * 100 + dp.day;
+      if (key !== lastDay) {
+        lastDay = key;
+        days.add(t);
+        if (dp.day === 1) months.add(t);
+      }
+    }
+    return { days, months };
+  }, [bars1m, timezone]);
 
   const baseLastRef = useRef<{
     time: number;
@@ -732,19 +782,20 @@ export default function TVChart(props: TVChartProps) {
         });
       }
     }
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    for (const tk of timeTicks) {
-      const x = Math.round(tk.x) + 0.5;
-      if (settings.showVerticalGrid) {
-        ctx.strokeStyle = GRID;
-        ctx.beginPath();
+    // Session separators (TradingView only rules session / month boundaries, not every label)
+    if (settings.showVerticalGrid) {
+      const starts = tf === '1D' ? sessionStarts.months : sessionStarts.days;
+      ctx.strokeStyle = GRID;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = from; i <= Math.min(to, candles.length - 1); i++) {
+        if (!starts.has(candles[i].time)) continue;
+        const x = Math.round(xFor(i) - barWpx * 0.5) + 0.5;
+        if (x < 0 || x > plotW) continue;
         ctx.moveTo(x, 0);
         ctx.lineTo(x, plotH);
-        ctx.stroke();
       }
-      ctx.fillStyle = AXIS_MUTED;
-      ctx.fillText(tk.label, x, plotH + 8);
+      ctx.stroke();
     }
 
     // ---------- volume ----------
@@ -936,7 +987,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.stroke();
       ctx.restore();
       const label = `${ord.side === 'buy' ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'LMT' : 'STP'} ${ord.qty}`;
-      drawPill(ctx, plotW - 4, y, label, 'rgba(41,98,255,0.92)', '#fff');
+      drawPill(ctx, plotW - 6, y, label, 'rgba(41,98,255,0.92)', '#fff');
       const tw = ctx.measureText(label).width;
       hotspotsRef.current.push({
         x: plotW - 4 - tw - 20,
@@ -1294,6 +1345,7 @@ export default function TVChart(props: TVChartProps) {
     timeToIndexFloat,
     closedTrades,
     onTimezoneClick,
+    sessionStarts,
   ]);
 
   useEffect(() => {
@@ -1711,6 +1763,7 @@ export default function TVChart(props: TVChartProps) {
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     if (x > plot.w) {
+      // double-click the price scale resets the vertical scale (TradingView)
       setPriceZoom(1);
       setScaleShift(0);
       manualRangeRef.current = null;
@@ -1720,7 +1773,8 @@ export default function TVChart(props: TVChartProps) {
       resetView(candles.length);
       return;
     }
-    resetView(candles.length);
+    // double-click on the candles opens the candle appearance settings
+    onOpenSettings('candles');
   };
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -1728,12 +1782,27 @@ export default function TVChart(props: TVChartProps) {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    if (x > plot.w || y > plot.h) return;
     const hit = hitTestDrawing(x, y);
-    if (hit) {
-      setDrawings((prev) => prev.filter((d) => d.id !== hit.id));
-      setSelectedId(null);
-    }
+    if (hit) setSelectedId(hit.id);
+    const price = snapToTick(yToPrice(y));
+    setMenu({ x, y, price, drawingId: hit ? hit.id : null });
   };
+
+  // Close the context menu on any outside interaction
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
 
   // Hovered candle for the legend (falls back to the live, in-progress candle)
   const hoveredCandle = useMemo(() => {
@@ -1815,6 +1884,75 @@ export default function TVChart(props: TVChartProps) {
             <div className="text-[11px] text-[#787b86] tabular-nums">
               {formatFullTime(hoveredCandle.time, timezone)}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* TradingView-style context menu */}
+      {menu && (
+        <div
+          className="absolute z-40 w-[248px] overflow-hidden rounded-[3px] border border-[#363a45] bg-[#1e222d] py-1 text-[12px] text-[#d1d4dc] shadow-[0_8px_28px_rgba(0,0,0,0.65)]"
+          style={{
+            left: Math.min(menu.x, Math.max(0, size.w - 258)),
+            top: Math.min(menu.y, Math.max(0, size.h - 240)),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-[#787b86] tabular-nums">
+            {formatNQPrice(menu.price)}
+          </div>
+          <MenuItem
+            accent="#2962ff"
+            label={`Buy limit @ ${formatNQPrice(menu.price)}`}
+            onClick={() => {
+              onPlaceLimit('buy', menu.price);
+              setMenu(null);
+            }}
+          />
+          <MenuItem
+            accent="#f23645"
+            label={`Sell limit @ ${formatNQPrice(menu.price)}`}
+            onClick={() => {
+              onPlaceLimit('sell', menu.price);
+              setMenu(null);
+            }}
+          />
+          <div className="my-1 h-px bg-[#2a2e39]" />
+          <MenuItem
+            label="Candle colors…"
+            onClick={() => {
+              onOpenSettings('candles');
+              setMenu(null);
+            }}
+          />
+          <MenuItem
+            label="Chart settings…"
+            onClick={() => {
+              onOpenSettings('appearance');
+              setMenu(null);
+            }}
+          />
+          <MenuItem
+            label="Reset chart view"
+            onClick={() => {
+              resetView(candles.length);
+              setMenu(null);
+            }}
+          />
+          {menu.drawingId && (
+            <>
+              <div className="my-1 h-px bg-[#2a2e39]" />
+              <MenuItem
+                label="Remove drawing"
+                accent="#f23645"
+                onClick={() => {
+                  const id = menu.drawingId;
+                  setDrawings((prev) => prev.filter((d) => d.id !== id));
+                  setSelectedId(null);
+                  setMenu(null);
+                }}
+              />
+            </>
           )}
         </div>
       )}
