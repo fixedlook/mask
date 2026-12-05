@@ -8,9 +8,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
 
 **Bar Replay, the way it should feel**
 - Play / pause, 0.5×–64× speed, step one bar, back to the cut point.
-- The forming candle is generated **tick-by-tick** from a deterministic 48-waypoint intra-bar path, so price
-  slides smoothly, wicks grow, and the live price / PnL tick up and down — like ATAS X or MotiveWave — instead
-  of whole bars popping in.
+- The forming candle is generated **tick-by-tick** from a deterministic 48-waypoint intra-bar path, and printed
+  as discrete tape: eight jittered prints per bar, so the price holds, then snaps a few ticks, while wicks grow
+  and the live price / PnL step with it — the rough, chunky motion of a real replay rather than a smooth glide.
 - Every crossed tick price is fed to the execution engine, so limit orders, stop orders, TP and SL brackets fill
   at the exact price they were touched (and whichever of TP/SL is closer first wins inside a tick).
 - Zero lookahead: the chart only ever sees bars up to the replay cursor, on every timeframe.

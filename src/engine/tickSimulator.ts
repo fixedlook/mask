@@ -25,7 +25,32 @@ function quantizeTick(price: number): number {
   return Math.round(price * 4) / 4;
 }
 
-const PATH_STEPS = 48; // 48 micro-steps per 1-minute candle (~1.25s per waypoint, interpolated smoothly at 60fps!)
+const PATH_STEPS = 48; // 48 micro-steps per 1-minute candle used for order traversal / fills
+
+// How many discrete price updates a forming 1m candle gets while replaying. Real tape arrives in
+// clumps: the price sits still, then jumps a tick or three. Interpolating all 48 waypoints every
+// frame produced a silky glide, which reads nothing like TradingView's replay.
+const DISPLAY_STEPS = 8;
+
+// Print times inside the bar (as a fraction of it), jittered so the tape doesn't tick like a
+// metronome. Cached per bar.
+const printTimeCache = new Map<number, Float64Array>();
+function getPrintTimes(bar: Candle): Float64Array {
+  const cached = printTimeCache.get(bar.time);
+  if (cached) return cached;
+  const rng = mulberry32(bar.time ^ 0x6d2b79f5);
+  const times = new Float64Array(DISPLAY_STEPS);
+  for (let k = 0; k < DISPLAY_STEPS; k++) {
+    const t = (k + 0.18 + rng() * 0.64) / DISPLAY_STEPS;
+    times[k] = k === 0 ? t : Math.max(t, times[k - 1] + 0.004);
+  }
+  if (printTimeCache.size >= MAX_CACHE) {
+    const first = printTimeCache.keys().next().value;
+    if (first !== undefined) printTimeCache.delete(first);
+  }
+  printTimeCache.set(bar.time, times);
+  return times;
+}
 
 // Small LRU cache so scrubbing/replaying the active candle is zero-allocation
 const pathCache = new Map<number, Float64Array>();
@@ -156,22 +181,24 @@ export function evaluateIntraBar(
   }
 
   const path = getIntraBarPath(bar);
-  const exactIdx = progress * PATH_STEPS;
-  const idxFloor = Math.floor(exactIdx);
-  const idxCeil = Math.min(PATH_STEPS, idxFloor + 1);
-  const frac = exactIdx - idxFloor;
+
+  // Snap to discrete prints so the price steps instead of gliding: each 1m bar gets
+  // DISPLAY_STEPS prints at jittered times, and between prints nothing moves.
+  const times = getPrintTimes(bar);
+  let stepIdx = 0;
+  while (stepIdx < DISPLAY_STEPS && progress >= times[stepIdx]) stepIdx++;
+  const waypoint = Math.min(PATH_STEPS, Math.round((stepIdx / DISPLAY_STEPS) * PATH_STEPS));
 
   let high = bar.open;
   let low = bar.open;
-  for (let i = 0; i <= idxFloor; i++) {
+  for (let i = 0; i <= waypoint; i++) {
     const v = path[i];
     if (v > high) high = v;
     if (v < low) low = v;
   }
 
-  // Smoothly interpolate between waypoints and quantize to NQ 0.25 tick
-  const interpRaw = path[idxFloor] + (path[idxCeil] - path[idxFloor]) * frac;
-  const currentClose = quantizeTick(interpRaw);
+  // The print itself is a whole waypoint (already snapped to the NQ 0.25 tick)
+  const currentClose = quantizeTick(path[waypoint]);
   if (currentClose > high) high = currentClose;
   if (currentClose < low) low = currentClose;
 
@@ -180,7 +207,7 @@ export function evaluateIntraBar(
     high,
     low,
     close: currentClose,
-    volume: Math.round(bar.volume * progress),
+    volume: Math.max(1, Math.round((bar.volume * (stepIdx + 1)) / (DISPLAY_STEPS + 1))),
     elapsedSeconds: progress * 60,
   };
 }
