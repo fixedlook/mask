@@ -44,6 +44,8 @@ const FONT_STACK =
 const AXIS_FONT = `12px ${FONT_STACK}`;
 // TradingView order colours: buy orders/long positions are blue, sell orders/short are red
 const ORDER_BUY = '#2962ff';
+// gap between the right-hand overlays (order / position labels) and the price scale
+const OVERLAY_GAP = 56;
 const ORDER_SELL = '#f23645';
 const SMALL_FONT = `11px ${FONT_STACK}`;
 
@@ -96,6 +98,7 @@ export interface TVChartProps {
   onModifyPosition: (patch: Partial<OpenPosition>) => void;
   onRemoveBracket: (which: 'tp' | 'sl') => void;
   onCancelOrder: (id: string) => void;
+  onMoveOrder?: (id: string, price: number) => void;
   onCreateOrderFromDrawing: (d: DrawingObject) => void;
   settings: ChartSettings;
   countdown: number;
@@ -198,6 +201,7 @@ export default function TVChart(props: TVChartProps) {
     onModifyPosition,
     onRemoveBracket,
     onCancelOrder,
+    onMoveOrder,
     onCreateOrderFromDrawing,
     settings,
     countdown,
@@ -237,7 +241,7 @@ export default function TVChart(props: TVChartProps) {
   const dragRef = useRef<
     | null
     | {
-        kind: 'pan' | 'scale' | 'handle' | 'move' | 'timeStretch' | 'posTp' | 'posSl';
+        kind: 'pan' | 'scale' | 'handle' | 'move' | 'timeStretch' | 'posTp' | 'posSl' | 'order';
         id?: string;
         pointIndex?: number;
         edge?: 'tp' | 'sl' | 'entry' | 'right';
@@ -257,6 +261,9 @@ export default function TVChart(props: TVChartProps) {
   const followRef = useRef(true);
   const prevLenRef = useRef(0);
   const lastTfRef = useRef(tf);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const selectedOrderIdRef = useRef<string | null>(null);
+  selectedOrderIdRef.current = selectedOrderId;
   const prevViewNonce = useRef(viewNonce);
   const prevFollowNonce = useRef(followNonce);
 
@@ -658,7 +665,7 @@ export default function TVChart(props: TVChartProps) {
     const plotW = plot.w;
     const plotH = plot.h;
     // price-scale tags for orders / positions, flushed after the axis panel is painted
-    const axisTags: { y: number; text: string; color: string; filled: boolean }[] = [];
+    const axisTags: { y: number; text: string; color: string; filled: boolean; dim?: boolean }[] = [];
     if (candles.length === 0) return;
 
     // Patch the live (in-progress) candle using the intra-bar tick path
@@ -1015,15 +1022,19 @@ export default function TVChart(props: TVChartProps) {
       }
     }
 
-    // ---------- working orders: TradingView-style dashed lines + outlined labels ----------
+    // ---------- working orders: TradingView-style dashed lines + tabbed labels ----------
+    const selectedOrdId = selectedOrderIdRef.current;
     for (const ord of workingOrders) {
       if (ord.status !== 'working') continue;
       const y = yFor(ord.price);
       if (y < -20 || y > plotH + 20) continue;
       const isBuy = ord.side === 'buy';
       const color = isBuy ? ORDER_BUY : ORDER_SELL;
+      const isSel = selectedOrdId === ord.id;
+      const dimmed = selectedOrdId !== null && !isSel;
       const yy = Math.round(y) + 0.5;
       ctx.save();
+      if (dimmed) ctx.globalAlpha = 0.35;
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
@@ -1033,22 +1044,55 @@ export default function TVChart(props: TVChartProps) {
       ctx.stroke();
       ctx.restore();
 
+      ctx.save();
+      if (dimmed) ctx.globalAlpha = 0.35;
       const name = `${isBuy ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'limit' : 'stop'}`;
-      const anchorX = 8;
-      const box = tvOrderLabel(ctx, anchorX, y, String(ord.qty), name, color, BG);
+      // TradingView pins the labels just left of the price scale
+      const box = tvOrderLabel(ctx, plotW - OVERLAY_GAP, y, String(ord.qty), name, color, BG, 'right');
       hotspotsRef.current.push({
         x: box.x0,
         y: y - 10,
         w: box.w,
         h: 20,
-        action: 'cancelOrder',
+        action: 'selectOrder',
         payload: ord.id,
       });
-      axisTags.push({ y, text: formatNQPrice(ord.price), color, filled: false });
+      if (isSel) {
+        // drag handle at the right end of the line + the cancel (-) button on the left
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(plotW - 30, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        const cx = box.x0 - 18;
+        ctx.beginPath();
+        ctx.arc(cx, y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = BG;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(Math.round(cx) - 4, Math.round(y) + 0.5);
+        ctx.lineTo(Math.round(cx) + 4, Math.round(y) + 0.5);
+        ctx.stroke();
+        hotspotsRef.current.push({
+          x: cx - 10,
+          y: y - 10,
+          w: 20,
+          h: 20,
+          action: 'cancelOrder',
+          payload: ord.id,
+        });
+      }
+      ctx.restore();
+      axisTags.push({ y, text: formatNQPrice(ord.price), color, filled: false, dim: dimmed });
     }
 
     // ---------- positions: entry / TP / SL ----------
     if (position) {
+      const dimOverlays = selectedOrdId !== null;
+      ctx.save();
+      if (dimOverlays) ctx.globalAlpha = 0.35;
       const dirLong = position.side === 'long';
       const sideColor = dirLong ? ORDER_BUY : ORDER_SELL;
       const unreal = (livePrice ?? position.avgEntry) - position.avgEntry;
@@ -1066,21 +1110,25 @@ export default function TVChart(props: TVChartProps) {
       ctx.stroke();
       ctx.restore();
 
-      // TradingView position badge: filled qty chip + outlined P&L chip, pinned to the left
+      // TradingView position badge: filled qty chip + outlined P&L chip, sitting next to the scale
       const pnlText = `${upnl >= 0 ? '+' : '-'}${Math.abs(upnl).toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })} USD`;
-      const qtyBox = tvQtyChip(ctx, 8, yEntry, `${position.qty}`, sideColor);
+      ctx.font = AXIS_FONT;
+      const pnlW = Math.round(ctx.measureText(pnlText).width + 20);
+      const qtyW = Math.round(ctx.measureText(`${position.qty}`).width + 22);
+      const badgeRight = plotW - OVERLAY_GAP;
       const pnlBox = tvPnlChip(
         ctx,
-        qtyBox.x0 + qtyBox.w - 2,
+        badgeRight - pnlW,
         yEntry,
         pnlText,
         sideColor,
         upnl >= 0 ? PROFIT : LOSS,
         BG
       );
+      const qtyBox = tvQtyChip(ctx, pnlBox.x0 - qtyW, yEntry, `${position.qty}`, sideColor);
       hotspotsRef.current.push({
         x: qtyBox.x0,
         y: yEntry - 11,
@@ -1088,7 +1136,13 @@ export default function TVChart(props: TVChartProps) {
         h: 22,
         action: 'closePosition',
       });
-      axisTags.push({ y: yEntry, text: formatNQPrice(position.avgEntry), color: sideColor, filled: true });
+      axisTags.push({
+        y: yEntry,
+        text: formatNQPrice(position.avgEntry),
+        color: sideColor,
+        filled: true,
+        dim: selectedOrdId !== null,
+      });
 
       if (position.tp !== null) {
         const yTp = yFor(position.tp);
@@ -1114,7 +1168,13 @@ export default function TVChart(props: TVChartProps) {
           action: 'closeX',
           payload: 'tp',
         });
-        axisTags.push({ y: yTp, text: formatNQPrice(position.tp), color: PROFIT, filled: false });
+        axisTags.push({
+          y: yTp,
+          text: formatNQPrice(position.tp),
+          color: PROFIT,
+          filled: false,
+          dim: selectedOrdId !== null,
+        });
       }
 
       if (position.sl !== null) {
@@ -1141,8 +1201,15 @@ export default function TVChart(props: TVChartProps) {
           action: 'closeX',
           payload: 'sl',
         });
-        axisTags.push({ y: ySl, text: formatNQPrice(position.sl), color: LOSS, filled: false });
+        axisTags.push({
+          y: ySl,
+          text: formatNQPrice(position.sl),
+          color: LOSS,
+          filled: false,
+          dim: selectedOrdId !== null,
+        });
       }
+      ctx.restore();
     }
 
     // ---------- execution marks (TradingView-style buy / sell arrows) ----------
@@ -1240,7 +1307,10 @@ export default function TVChart(props: TVChartProps) {
     for (const t of axisTags) {
       if (t.y < 9 || t.y > plotH - 9) continue;
       if (lastTag && Math.abs(t.y - lastTag.y) < 12) continue;
+      ctx.save();
+      if (t.dim) ctx.globalAlpha = 0.35;
       tvAxisTag(ctx, plotW, t.y, t.text, t.color, t.filled, BG);
+      ctx.restore();
     }
 
     // last price tag on the price axis (drawn after the axis panel so it stays visible)
@@ -1504,7 +1574,39 @@ export default function TVChart(props: TVChartProps) {
       if (x >= hs.x && x <= hs.x + hs.w && y >= hs.y && y <= hs.y + hs.h) {
         if (hs.action === 'closeX') onRemoveBracket(hs.payload as 'tp' | 'sl');
         else if (hs.action === 'closePosition') onClosePosition(yToPrice(y));
-        else if (hs.action === 'cancelOrder' && hs.payload) onCancelOrder(hs.payload);
+        else if (hs.action === 'cancelOrder' && hs.payload) {
+          onCancelOrder(hs.payload);
+          setSelectedOrderId((cur) => (cur === hs.payload ? null : cur));
+        } else if (hs.action === 'selectOrder' && hs.payload) {
+          setSelectedOrderId(hs.payload);
+          dragRef.current = {
+            kind: 'order',
+            id: hs.payload,
+            startX: x,
+            startY: y,
+            origStart: viewRef.current.start,
+            origEnd: viewRef.current.end,
+          };
+        }
+        return;
+      }
+    }
+
+    // click an order line to select it and start dragging its price
+    if (x <= plot.w && workingOrders.length) {
+      const hit = workingOrders.find(
+        (o) => o.status === 'working' && Math.abs(priceToY(o.price) - y) <= 6
+      );
+      if (hit) {
+        setSelectedOrderId(hit.id);
+        dragRef.current = {
+          kind: 'order',
+          id: hit.id,
+          startX: x,
+          startY: y,
+          origStart: viewRef.current.start,
+          origEnd: viewRef.current.end,
+        };
         return;
       }
     }
@@ -1664,6 +1766,10 @@ export default function TVChart(props: TVChartProps) {
       else if (x > plot.w) cur = 'ns-resize';
       if (hitTestDrawing(x, y)) cur = 'move';
       else if (
+        workingOrders.some((o) => o.status === 'working' && Math.abs(priceToY(o.price) - y) <= 6)
+      )
+        cur = 'ns-resize';
+      else if (
         position &&
         x <= plot.w &&
         ((position.tp !== null && Math.abs(priceToY(position.tp) - y) <= 4) ||
@@ -1682,12 +1788,16 @@ export default function TVChart(props: TVChartProps) {
         const newEnd = drag.origEnd - shift;
         setView({ start: newStart, end: newEnd });
         followRef.current = atLiveEdge(newEnd, candles.length);
+        setSelectedOrderId(null);
         // Vertical drag is always live (and unlimited) — dragging up/down slides the price
         // scale freely even with autoscale on, exactly like TradingView.
         {
           const g = geometryRef.current;
           setScaleShift((drag.origScaleShift ?? 0) + (y - drag.startY) / Math.max(0.0001, g.pxPerPoint));
         }
+      } else if (drag.kind === 'order' && drag.id) {
+        const price = snapToTick(yToPrice(y));
+        onMoveOrder?.(drag.id, price);
       } else if (drag.kind === 'scale') {
         const f = Math.exp(-(y - drag.startY) / 220);
         setPriceZoom(clamp((drag.origEntry ?? 1) * f, 0.15, 12));
@@ -2131,7 +2241,8 @@ function tvOrderLabel(
   qty: string,
   name: string,
   color: string,
-  bg: string
+  bg: string,
+  align: 'left' | 'right' = 'left'
 ): { x0: number; w: number; h: number } {
   ctx.font = AXIS_FONT;
   const qw = ctx.measureText(qty).width;
@@ -2142,7 +2253,7 @@ function tvOrderLabel(
   const r = 3;
   const h = 19;
   const w = Math.round(padX * 2 + qw + gap * 2 + 1 + nw + tip);
-  const x0 = Math.round(x);
+  const x0 = Math.round(align === 'right' ? x - w : x);
   const y0 = Math.round(y - h / 2);
   const x1 = x0 + w;
   const bodyRight = x1 - tip;
@@ -2150,8 +2261,9 @@ function tvOrderLabel(
   ctx.beginPath();
   ctx.moveTo(x0 + r, y0);
   ctx.lineTo(bodyRight, y0);
-  ctx.quadraticCurveTo(bodyRight + tip * 0.62, y0, x1, y0 + h / 2);
-  ctx.quadraticCurveTo(bodyRight + tip * 0.62, y0 + h, bodyRight, y0 + h);
+  ctx.lineTo(x1 - 1.5, y0 + h / 2 - 1.5);
+  ctx.quadraticCurveTo(x1 + 1, y0 + h / 2, x1 - 1.5, y0 + h / 2 + 1.5);
+  ctx.lineTo(bodyRight, y0 + h);
   ctx.lineTo(x0 + r, y0 + h);
   ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
   ctx.lineTo(x0, y0 + r);
@@ -2161,6 +2273,8 @@ function tvOrderLabel(
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
+  ctx.lineJoin = 'miter';
+  ctx.miterLimit = 4;
   ctx.stroke();
 
   ctx.fillStyle = color;
@@ -2189,7 +2303,7 @@ function tvQtyChip(
   ctx.font = AXIS_FONT;
   const tw = ctx.measureText(qty).width;
   const padX = 11;
-  const h = 22;
+  const h = 21;
   const r = 4;
   const w = Math.round(tw + padX * 2);
   const x0 = Math.round(x);
@@ -2225,7 +2339,7 @@ function tvPnlChip(
   ctx.font = AXIS_FONT;
   const tw = ctx.measureText(text).width;
   const padX = 10;
-  const h = 19;
+  const h = 18;
   const r = 4;
   const w = Math.round(tw + padX * 2);
   const x0 = Math.round(x);
