@@ -1243,54 +1243,70 @@ export default function TVChart(props: TVChartProps) {
       ctx.restore();
     }
 
-    // ---------- execution marks (TradingView-style buy / sell arrows) ----------
-    const drawExecMark = (xRaw: number, price: number, buy: boolean) => {
+    // ---------- execution marks: TradingView's stroked arrows + `qty @ price` labels ----------
+    const drawExecMark = (xRaw: number, price: number, buy: boolean, qty: number) => {
       const y = priceToY(price);
       if (!Number.isFinite(xRaw) || !Number.isFinite(y)) return;
-      if (xRaw < -16 || xRaw > plotW + 16 || y < -16 || y > plotH + 16) return;
+      if (xRaw < -40 || xRaw > plotW + 40 || y < -40 || y > plotH + 40) return;
       const x = Math.round(xRaw) + 0.5;
-      const color = buy ? '#2962ff' : '#f23645';
-      const half = 5.5;
-      const len = 10;
+      const color = buy ? ORDER_BUY : ORDER_SELL;
       const py = Math.round(y);
+      const shaft = 15;
+      const head = 6;
       ctx.save();
-      ctx.fillStyle = color;
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       if (buy) {
-        // blue arrow under the fill, tip touching the execution price
-        ctx.moveTo(x, py);
-        ctx.lineTo(x - half, py + len);
-        ctx.lineTo(x + half, py + len);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(x, py + len + 1);
-        ctx.lineTo(x, py + len + 7);
-        ctx.stroke();
+        // below the fill, pointing up at the execution price
+        const tip = py + 2;
+        ctx.moveTo(x, tip + shaft);
+        ctx.lineTo(x, tip);
+        ctx.moveTo(x - head, tip + head);
+        ctx.lineTo(x, tip);
+        ctx.lineTo(x + head, tip + head);
       } else {
-        // red arrow above the fill, tip touching the execution price
-        ctx.moveTo(x, py);
-        ctx.lineTo(x - half, py - len);
-        ctx.lineTo(x + half, py - len);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(x, py - len - 1);
-        ctx.lineTo(x, py - len - 7);
-        ctx.stroke();
+        // above the fill, pointing down at the execution price
+        const tip = py - 2;
+        ctx.moveTo(x, tip - shaft);
+        ctx.lineTo(x, tip);
+        ctx.moveTo(x - head, tip - head);
+        ctx.lineTo(x, tip);
+        ctx.lineTo(x + head, tip - head);
       }
+      ctx.stroke();
+      ctx.restore();
+
+      // `14 @ 27008.8` under / over the arrow, white with a dark halo so it reads over candles
+      const label = `${qty} @ ${formatNQPrice(price)}`;
+      ctx.save();
+      ctx.font = AXIS_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const ty = buy ? py + shaft + 13 : py - shaft - 13;
+      if (ty < 6 || ty > plotH - 6) {
+        ctx.restore();
+        return;
+      }
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(label, x, ty);
+      ctx.fillStyle = '#d1d4dc';
+      ctx.fillText(label, x, ty);
       ctx.restore();
     };
 
+    // only marks that have actually happened at the replay cursor — rewinding hides the future
+    const cursorTs = currentTs || candles[candles.length - 1]?.time || Infinity;
     for (const t of closedTrades.slice(0, 120)) {
       const long = t.side === 'long';
-      drawExecMark(timeToX(t.entryTime), t.entryPrice, long);
-      drawExecMark(timeToX(t.exitTime), t.exitPrice, !long);
+      if (t.entryTime <= cursorTs) drawExecMark(timeToX(t.entryTime), t.entryPrice, long, t.qty);
+      if (t.exitTime <= cursorTs) drawExecMark(timeToX(t.exitTime), t.exitPrice, !long, t.qty);
     }
-    if (position) {
-      drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long');
+    if (position && position.openedAt <= cursorTs) {
+      drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long', position.qty);
     }
 
     // ---------- axes chrome ----------
