@@ -27,9 +27,10 @@ async function fetchBin(url: string): Promise<Candle[]> {
 export async function loadAllData(force = false): Promise<LoadedData> {
   if (cache && !force) return cache;
 
+  const base = import.meta.env.BASE_URL || './';
   const [bars1m, preHistory1h, datasets] = await Promise.all([
-    fetchBin('/data/nq_1m.bin').catch(() => [] as Candle[]),
-    fetchBin('/data/nq_1h_pre.bin').catch(() => [] as Candle[]),
+    fetchBin(`${base}data/nq_1m.bin`).catch(() => [] as Candle[]),
+    fetchBin(`${base}data/nq_1h_pre.bin`).catch(() => [] as Candle[]),
     getAllDatasets(),
   ]);
 
