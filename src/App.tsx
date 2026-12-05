@@ -84,7 +84,7 @@ export default function App() {
   const [viewNonce, setViewNonce] = useState(0);
   const [followNonce, setFollowNonce] = useState(0);
   const [rangeNonce, setRangeNonce] = useState(0);
-  const [rangeSeconds, setRangeSeconds] = useState(30 * 86400);
+  const [rangeSeconds, setRangeSeconds] = useState(-1);
 
   // ---------- paper trading ----------
   const [balance, setBalance] = useState(DEFAULT_BALANCE);

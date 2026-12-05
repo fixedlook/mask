@@ -16,7 +16,7 @@ import {
 } from '../types';
 import { buildReplayCandles, findBarIndexAtOrBefore } from '../engine/resampler';
 import { evaluateIntraBar } from '../engine/tickSimulator';
-import { ChartSettings } from '../chartSettings';
+import { ChartSettings, TV_DOWN, TV_UP } from '../chartSettings';
 import {
   formatAxisLabel,
   formatFullTime,
@@ -318,13 +318,15 @@ export default function TVChart(props: TVChartProps) {
     if (prevRangeNonce.current === rangeNonce) return;
     prevRangeNonce.current = rangeNonce;
     const len = candles.length;
-    if (len === 0) return;
+    if (len === 0 || rangeSeconds < 0) return;
     const endT = candles[len - 1].time;
     let idx = 0;
-    for (let i = len - 1; i >= 0; i--) {
-      if (candles[i].time <= endT - rangeSeconds) {
-        idx = i;
-        break;
+    if (rangeSeconds > 0) {
+      for (let i = len - 1; i >= 0; i--) {
+        if (candles[i].time <= endT - rangeSeconds) {
+          idx = i;
+          break;
+        }
       }
     }
     const count = Math.max(MIN_BARS, len - idx);
@@ -1763,6 +1765,9 @@ export default function TVChart(props: TVChartProps) {
     setDrawings((prev) => prev.map((d) => (d.id === selectedId ? { ...d, ...patch } : d)));
   };
 
+  const legendCandle =
+    hover && hover.x < plot.w && hoveredCandle ? hoveredCandle : candles[candles.length - 1];
+
   return (
     <div ref={wrapRef} className="relative flex-1 min-h-0 w-full select-none">
       <canvas
@@ -1789,28 +1794,20 @@ export default function TVChart(props: TVChartProps) {
             <span className="text-[#787b86]">·</span>
             <span className="text-[#787b86]">CME_MINI</span>
           </div>
-          {hoveredCandle && (
+          {legendCandle && (
             <div className="flex items-center gap-1.5 tabular-nums">
-              <span className="text-[#787b86]">O</span>
-              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
-                {formatNQPrice(hoveredCandle.open)}
-              </span>
-              <span className="text-[#787b86]">H</span>
-              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
-                {formatNQPrice(hoveredCandle.high)}
-              </span>
-              <span className="text-[#787b86]">L</span>
-              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
-                {formatNQPrice(hoveredCandle.low)}
-              </span>
-              <span className="text-[#787b86]">C</span>
-              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
-                {formatNQPrice(hoveredCandle.close)}
-              </span>
-              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
-                {hoveredCandle.close >= hoveredCandle.open ? '+' : ''}
-                {(hoveredCandle.close - hoveredCandle.open).toFixed(2)} (
-                {(((hoveredCandle.close - hoveredCandle.open) / hoveredCandle.open) * 100 || 0).toFixed(2)}%)
+              {(['open', 'high', 'low', 'close'] as const).map((k) => (
+                <React.Fragment key={k}>
+                  <span className="text-[#787b86]">{k[0].toUpperCase()}</span>
+                  <span style={{ color: legendCandle.close >= legendCandle.open ? settings.upColor : settings.downColor }}>
+                    {formatNQPrice(legendCandle[k])}
+                  </span>
+                </React.Fragment>
+              ))}
+              <span style={{ color: legendCandle.close >= legendCandle.open ? TV_UP : TV_DOWN }}>
+                {legendCandle.close >= legendCandle.open ? '+' : ''}
+                {(legendCandle.close - legendCandle.open).toFixed(2)} (
+                {(((legendCandle.close - legendCandle.open) / legendCandle.open) * 100 || 0).toFixed(2)}%)
               </span>
             </div>
           )}
