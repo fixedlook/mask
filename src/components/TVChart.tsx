@@ -562,6 +562,8 @@ export default function TVChart(props: TVChartProps) {
     const from = clamp(vStart, 0, Math.max(0, candles.length - 1));
     const to = clamp(vEnd, 0, Math.max(0, candles.length - 1));
     const visible = candles.slice(from, to + 1);
+    // Are we looking at a window that contains (or overlaps) real bars?
+    const inData = candles.length > 0 && vEnd >= 0 && vStart <= candles.length - 1;
 
     let dataHi = -Infinity;
     let dataLo = Infinity;
@@ -574,7 +576,11 @@ export default function TVChart(props: TVChartProps) {
       dataLo = 0;
     }
     let span = Math.max(4, dataHi - dataLo);
-    if (settings.autoscale || !manualRangeRef.current) {
+    if (!inData && manualRangeRef.current) {
+      // scrolled into empty space: keep the last scale instead of collapsing onto one bar
+      dataHi = manualRangeRef.current.hi;
+      dataLo = manualRangeRef.current.lo;
+    } else if (settings.autoscale || !manualRangeRef.current) {
       dataHi += span * (settings.marginTopPct / 100);
       dataLo -= span * (settings.marginBottomPct / 100);
       manualRangeRef.current = { hi: dataHi, lo: dataLo };

@@ -143,10 +143,7 @@ function OrderPanel({
         <button
           disabled={disabled || !price}
           onClick={() => submit('sell')}
-          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ background: SELL }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#d92b38')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = SELL)}
+          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] bg-[#f23645] text-white transition-colors hover:bg-[#d92b38] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <span className="text-[13px] font-bold leading-none tracking-wide">SELL</span>
           <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
@@ -156,10 +153,7 @@ function OrderPanel({
         <button
           disabled={disabled || !price}
           onClick={() => submit('buy')}
-          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ background: BUY }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = '#1e53e5')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = BUY)}
+          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] bg-[#2962ff] text-white transition-colors hover:bg-[#1e53e5] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <span className="text-[13px] font-bold leading-none tracking-wide">BUY</span>
           <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
@@ -275,17 +269,17 @@ function OrderPanel({
             <span className="w-[62px] text-[11px] text-[#787b86]">Take profit</span>
             <input
               type="number"
-              step={0.25}
+              min={1}
               disabled={!useTp}
-              value={useTp ? snapToTick(lastTick + tpTicks * 0.25).toFixed(2) : ''}
+              value={useTp ? tpTicks : ''}
               placeholder="—"
-              onChange={(e) => {
-                const p = parseFloat(e.target.value);
-                if (Number.isFinite(p)) setTpTicks(Math.max(1, Math.round((p - lastTick) / 0.25)));
-              }}
-              className={`${inputCls} disabled:opacity-40`}
+              onChange={(e) => setTpTicks(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              className={`h-[26px] w-[44px] rounded-[3px] border border-[#363a45] bg-[#131722] px-1.5 text-right text-[11px] tabular-nums text-[#089981] outline-none focus:border-[#089981] disabled:opacity-40`}
             />
-            <span className="w-[20px] text-right text-[9px] text-[#787b86]">{useTp ? `${tpTicks}t` : ''}</span>
+            <span className="text-[10px] text-[#787b86]">t</span>
+            <span className="w-[58px] text-right text-[10px] tabular-nums text-[#b2b5be]">
+              {useTp ? snapToTick(lastTick + tpTicks * 0.25).toFixed(2) : '—'}
+            </span>
           </div>
           <div className="mt-[3px] flex items-center gap-[3px]">
             <button
@@ -299,17 +293,17 @@ function OrderPanel({
             <span className="w-[62px] text-[11px] text-[#787b86]">Stop loss</span>
             <input
               type="number"
-              step={0.25}
+              min={1}
               disabled={!useSl}
-              value={useSl ? snapToTick(lastTick - slTicks * 0.25).toFixed(2) : ''}
+              value={useSl ? slTicks : ''}
               placeholder="—"
-              onChange={(e) => {
-                const p = parseFloat(e.target.value);
-                if (Number.isFinite(p)) setSlTicks(Math.max(1, Math.round((lastTick - p) / 0.25)));
-              }}
-              className={`${inputCls} disabled:opacity-40`}
+              onChange={(e) => setSlTicks(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              className={`h-[26px] w-[44px] rounded-[3px] border border-[#363a45] bg-[#131722] px-1.5 text-right text-[11px] tabular-nums text-[#f23645] outline-none focus:border-[#f23645] disabled:opacity-40`}
             />
-            <span className="w-[20px] text-right text-[9px] text-[#787b86]">{useSl ? `${slTicks}t` : ''}</span>
+            <span className="text-[10px] text-[#787b86]">t</span>
+            <span className="w-[58px] text-right text-[10px] tabular-nums text-[#b2b5be]">
+              {useSl ? snapToTick(lastTick - slTicks * 0.25).toFixed(2) : '—'}
+            </span>
           </div>
           <div className="mt-1 flex items-center gap-1 text-[9px] text-[#787b86]">
             <span>Risk</span>
