@@ -40,6 +40,9 @@ import {
 import { ICONS } from './DrawingSidebar';
 
 export interface MobileUIProps {
+  /** the chart element, rendered full-bleed inside the rounded card */
+  chart: React.ReactNode;
+  toasts: { id: number; text: string; pnl?: number }[];
   objectCount: number;
   livePrice: number | null;
   qty: number;
@@ -101,10 +104,10 @@ const QTY_STEPS = [1, 2, 3, 5, 10, 20, 50];
 
 /* ------------------------------------------------------------- surfaces --- */
 
-/** Frosted "liquid glass" — translucent fill, blur, a bright top edge and a soft drop shadow. */
+/** TradingView's "liquid glass": white at ~14% over the dark chrome, heavy blur, hairline white edge. */
 const GLASS =
-  'border border-white/[0.10] bg-[#24272f]/55 backdrop-blur-2xl shadow-[0_10px_30px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.12)]';
-const GLASS_BTN = `grid place-items-center rounded-full text-[#e9ebf1] transition-colors active:bg-white/[0.16] ${GLASS}`;
+  'border border-white/[0.16] bg-white/[0.14] backdrop-blur-2xl shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.16)]';
+const GLASS_BTN = `grid place-items-center rounded-full text-white transition-colors active:bg-white/[0.22] ${GLASS}`;
 const CARD =
   'flex min-w-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-white/[0.06] bg-white/[0.055] px-1.5 py-3.5 text-center text-[11px] leading-tight text-[#d7dae2] transition-colors active:bg-white/[0.12]';
 const CARD_ON = 'border-[#2962ff]/70 bg-[#2962ff]/20';
@@ -223,139 +226,161 @@ export default function MobileUI(props: MobileUIProps) {
   };
 
   return (
-    <>
-      {/* ---------- floating chart chrome ---------- */}
-      {!chrome && (
-        <button
-          onClick={() => setChrome(true)}
-          aria-label="Show controls"
-          className={`absolute bottom-[max(78px,calc(66px+env(safe-area-inset-bottom)))] right-2.5 z-20 h-9 w-9 ${GLASS_BTN}`}
-        >
-          <ChevronUp size={17} strokeWidth={2} />
-        </button>
-      )}
+    <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#1f1f1f]">
+      {/* black chart card with rounded bottom corners, exactly like TV mobile */}
+      <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-b-[14px] bg-black">
+        {props.chart}
 
-      {chrome && (
-        <div className="pointer-events-none absolute inset-0 z-20">
-          {/* buy / sell bar — collapsible, TradingView mobile style */}
-          {trade ? (
-            <div className="pointer-events-auto absolute inset-x-2 top-[max(6px,env(safe-area-inset-top))] flex items-center gap-1.5">
-              <div className={`flex h-[44px] min-w-0 flex-1 items-center gap-1 rounded-full p-1 ${GLASS}`}>
+        {/* ---------- floating chart chrome ---------- */}
+        {chrome && (
+          <div className="pointer-events-none absolute inset-0 z-20">
+            {/* buy / sell bar */}
+            {trade ? (
+              <div className="pointer-events-auto absolute inset-x-4 top-[max(8px,env(safe-area-inset-top))] flex h-[43px] items-center gap-2 rounded-full px-1.5 shadow-[0_12px_34px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
+                style={{ background: 'rgba(255,255,255,0.09)', border: '1px solid rgba(255,255,255,0.14)' }}>
                 <button
                   onClick={() => onMarket('sell')}
                   disabled={livePrice === null}
-                  className="h-[36px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-1 text-[14.5px] font-semibold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
+                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-1 text-[15.5px] font-semibold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
                 >
                   {livePrice === null ? 'SELL' : price(livePrice - 0.25)}
                 </button>
                 <button
                   onClick={cycleQty}
-                  className="flex h-[36px] w-[46px] flex-none flex-col items-center justify-center rounded-full text-[#e9ebf1] active:bg-white/[0.12]"
+                  className="flex h-[31px] w-[62px] flex-none flex-col items-center justify-center rounded-[8px] bg-white/[0.12] text-white active:bg-white/[0.2]"
                 >
-                  <span className="text-[14.5px] font-semibold leading-none tabular-nums">{qty}</span>
-                  <span className="mt-[2px] text-[8px] uppercase tracking-wider text-white/45">qty</span>
+                  <span className="text-[15px] font-semibold leading-none tabular-nums">{qty}</span>
+                  <span className="mt-[2px] text-[8px] uppercase tracking-wider text-white/50">qty</span>
                 </button>
                 <button
                   onClick={() => onMarket('buy')}
                   disabled={livePrice === null}
-                  className="h-[36px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-1 text-[14.5px] font-semibold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
+                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-1 text-[15.5px] font-semibold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
                 >
                   {livePrice === null ? 'BUY' : price(livePrice + 0.25)}
                 </button>
+                <button
+                  onClick={() => setTrade(false)}
+                  aria-label="Hide buy and sell"
+                  className="grid h-[30px] w-[26px] flex-none place-items-center rounded-full text-white/70 active:bg-white/10"
+                >
+                  <ChevronUp size={15} strokeWidth={2.2} />
+                </button>
               </div>
+            ) : (
               <button
-                onClick={() => setTrade(false)}
-                aria-label="Hide buy and sell"
-                className={`h-8 w-8 flex-none ${GLASS_BTN} !bg-white/[0.10]`}
+                onClick={() => setTrade(true)}
+                aria-label="Show buy and sell"
+                className={`pointer-events-auto absolute right-3 top-[max(8px,env(safe-area-inset-top))] h-[38px] w-[38px] ${GLASS_BTN}`}
               >
-                <ChevronUp size={15} strokeWidth={2.2} />
+                <TrendingUp size={18} strokeWidth={1.8} />
               </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setTrade(true)}
-              aria-label="Show buy and sell"
-              className={`pointer-events-auto absolute right-2 top-[max(6px,env(safe-area-inset-top))] h-9 w-9 ${GLASS_BTN}`}
-            >
-              <TrendingUp size={17} strokeWidth={1.8} />
-            </button>
-          )}
+            )}
 
-          {/* object counter */}
+            {/* object counter */}
+            <button
+              onClick={() => setSheet('hub')}
+              className="pointer-events-auto absolute left-2.5 top-[60px] flex h-[26px] items-center gap-1 rounded-[7px] border border-white/[0.18] bg-white/[0.05] px-1.5 text-[13.5px] text-white"
+            >
+              <ChevronDown size={13} strokeWidth={2.2} />
+              <span className="tabular-nums">{objectCount}</span>
+            </button>
+
+            {/* forward: chevron at the head of the price column */}
+            <button
+              onClick={() => onStep(1)}
+              aria-label="Step forward"
+              className={`pointer-events-auto absolute right-2.5 top-[56px] h-[40px] w-[40px] ${GLASS_BTN}`}
+            >
+              <ChevronUp size={18} strokeWidth={2.2} />
+            </button>
+
+            {/* back: round arrow, bottom-left */}
+            <button
+              onClick={back}
+              aria-label="Step back"
+              className={`pointer-events-auto absolute bottom-[92px] left-2.5 h-[46px] w-[46px] ${GLASS_BTN}`}
+            >
+              <Undo2 size={21} strokeWidth={2} />
+            </button>
+          </div>
+        )}
+
+        {!chrome && (
+          <button
+            onClick={() => setChrome(true)}
+            aria-label="Show controls"
+            className={`absolute right-2.5 top-[12px] z-20 h-[38px] w-[38px] ${GLASS_BTN}`}
+          >
+            <ChevronDown size={18} strokeWidth={2.2} />
+          </button>
+        )}
+
+        {/* toasts */}
+        <div className="pointer-events-none absolute left-1/2 top-[104px] z-30 flex w-[86%] -translate-x-1/2 flex-col gap-1">
+          {props.toasts.map((t) => (
+            <div
+              key={t.id}
+              className="flex items-center gap-2 rounded-[12px] border border-white/[0.14] bg-white/[0.12] px-2.5 py-2 text-[11px] text-white shadow-lg backdrop-blur-2xl"
+            >
+              <span
+                className="h-1.5 w-1.5 flex-none rounded-full"
+                style={{ background: t.pnl === undefined ? '#2962ff' : t.pnl >= 0 ? '#089981' : '#f23645' }}
+              />
+              <span className="min-w-0 flex-1 truncate">{t.text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* bottom chrome band (grey, glass pills) */}
+      <div className="flex flex-none items-center gap-3 px-[26px] pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
+        <div className={`flex h-[48px] min-w-0 flex-1 items-center ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
+             style={{ borderRadius: 999 }}>
+          <button
+            onClick={() => setSheet('paper')}
+            className="flex min-w-0 items-center gap-2.5 rounded-full active:opacity-70"
+          >
+            <span className="grid h-[48px] w-[48px] flex-none place-items-center rounded-full bg-[#0091ba] text-[13px] font-semibold text-white">
+              {Math.round(balance / 1000)}
+            </span>
+            <span className="truncate text-[17px] font-semibold text-white">NQ1!</span>
+          </button>
+          <button
+            onClick={() => setSheet('tf')}
+            className="ml-auto flex-none rounded-full px-2 py-1.5 text-[17px] font-semibold uppercase text-[#dadada] active:bg-white/10"
+          >
+            {tf}
+          </button>
+        </div>
+
+        <div className={`flex h-[48px] flex-none items-center px-1.5 ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
+             style={{ borderRadius: 999 }}>
+          <button
+            onClick={() => setSheet('drawings')}
+            className="grid h-[42px] w-[40px] place-items-center rounded-full text-white/85 active:bg-white/10"
+            aria-label="Drawings"
+          >
+            <Pencil size={21} strokeWidth={1.5} />
+          </button>
+          <button
+            onClick={onToggleMagnet}
+            className={`grid h-[42px] w-[40px] place-items-center rounded-full active:bg-white/10 ${
+              magnet ? 'text-[#2962ff]' : 'text-white/85'
+            }`}
+            aria-label="Magnet"
+          >
+            <Pipette size={21} strokeWidth={1.5} />
+          </button>
           <button
             onClick={() => setSheet('hub')}
-            className={`pointer-events-auto absolute left-2 top-[60px] flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-[#d7dae2] ${GLASS}`}
+            className="grid h-[42px] w-[40px] place-items-center rounded-full text-white/85 active:bg-white/10"
+            aria-label="Menu"
           >
-            <ChevronDown size={13} strokeWidth={2.2} />
-            <span className="tabular-nums">{objectCount}</span>
+            <MoreHorizontal size={21} strokeWidth={2} />
           </button>
-
-          {/* forward: up-chevron at the top of the price column */}
-          <button
-            onClick={() => onStep(1)}
-            aria-label="Step forward"
-            className={`pointer-events-auto absolute right-2 top-[60px] h-9 w-9 ${GLASS_BTN}`}
-          >
-            <ChevronUp size={17} strokeWidth={2.2} />
-          </button>
-
-          {/* back: the round arrow bottom-left */}
-          <button
-            onClick={back}
-            aria-label="Step back"
-            className={`pointer-events-auto absolute bottom-[max(72px,calc(58px+env(safe-area-inset-bottom)))] left-2.5 h-11 w-11 ${GLASS_BTN}`}
-          >
-            <Undo2 size={20} strokeWidth={1.9} />
-          </button>
-
-          {/* bottom bar */}
-          <div className="pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-1.5 px-2 pb-[max(7px,env(safe-area-inset-bottom))]">
-            <div className={`flex h-[50px] min-w-0 flex-1 items-center gap-1.5 rounded-full px-1.5 ${GLASS}`}>
-              <button
-                onClick={() => setSheet('paper')}
-                className="flex min-w-0 items-center gap-1.5 rounded-full active:opacity-70"
-              >
-                <span className="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-[#2962ff] text-[10.5px] font-bold text-white">
-                  {Math.round(balance / 1000)}k
-                </span>
-                <span className="truncate text-[13.5px] font-semibold text-[#e9ebf1]">NQ1!</span>
-              </button>
-              <button
-                onClick={() => setSheet('tf')}
-                className="ml-auto flex-none rounded-full px-2 py-1.5 text-[12.5px] font-semibold uppercase text-white/70 active:bg-white/[0.12]"
-              >
-                {tf}
-              </button>
-            </div>
-
-            <div className={`flex h-[50px] flex-none items-center gap-0.5 rounded-full px-1 ${GLASS}`}>
-              <button
-                onClick={() => setSheet('drawings')}
-                className="grid h-[36px] w-[34px] place-items-center rounded-full text-white/70 active:bg-white/[0.12]"
-                aria-label="Drawings"
-              >
-                <Pencil size={18} strokeWidth={1.6} />
-              </button>
-              <button
-                onClick={onToggleMagnet}
-                className={`grid h-[36px] w-[34px] place-items-center rounded-full active:bg-white/[0.12] ${
-                  magnet ? 'text-[#2962ff]' : 'text-white/70'
-                }`}
-                aria-label="Magnet"
-              >
-                <Pipette size={18} strokeWidth={1.6} />
-              </button>
-              <button
-                onClick={() => setSheet('hub')}
-                className="grid h-[36px] w-[34px] place-items-center rounded-full text-white/70 active:bg-white/[0.12]"
-                aria-label="Menu"
-              >
-                <MoreHorizontal size={18} strokeWidth={1.9} />
-              </button>
-            </div>
-          </div>
         </div>
-      )}
+      </div>
 
       {/* ------------------------------- sheets ------------------------------- */}
 
@@ -747,7 +772,7 @@ export default function MobileUI(props: MobileUIProps) {
           ))}
         </div>
       </Sheet>
-    </>
+    </div>
   );
 }
 
