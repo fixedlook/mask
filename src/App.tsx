@@ -954,33 +954,10 @@ export default function App() {
 
   if (mobile) {
     return (
-      <div
-        className="relative flex w-full flex-col overflow-hidden overscroll-none bg-[#000000] font-sans text-[#d1d4dc]"
-        style={{ height: '100dvh', maxHeight: '100dvh' }}
-      >
-        <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden pb-[calc(64px+env(safe-area-inset-bottom))]">
-          {chartEl}
-
-          {/* toasts */}
-          <div className="pointer-events-none absolute left-1/2 top-[104px] z-30 flex w-[88%] -translate-x-1/2 flex-col gap-1">
-            {toasts.map((t) => (
-              <div
-                key={t.id}
-                className="flex items-center gap-2 rounded-lg border border-[#2a2e39] bg-[#1e222d]/97 px-2.5 py-2 text-[11px] shadow-xl"
-              >
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{
-                    background: t.pnl === undefined ? '#2962ff' : t.pnl >= 0 ? '#089981' : '#f23645',
-                  }}
-                />
-                <span className="flex-1 text-[#d1d4dc]">{t.text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
+      <>
         <MobileUI
+          chart={chartEl}
+          toasts={toasts}
           objectCount={drawings.length + workingOrders.length + (openPosition ? 1 : 0)}
           livePrice={livePrice}
           qty={orderQty}
@@ -1067,7 +1044,7 @@ export default function App() {
           busy={importBusy}
           timezone={timezone}
         />
-      </div>
+      </>
     );
   }
 
