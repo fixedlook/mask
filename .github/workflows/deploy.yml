@@ -25,12 +25,29 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
+
+      # Create the Pages site if it does not exist yet (409 = already enabled)
+      - name: Ensure GitHub Pages is enabled
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          code=$(curl -s -o /tmp/pages.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pages" \
+            -d '{"build_type":"workflow"}')
+          echo "Pages enable -> HTTP $code"
+          cat /tmp/pages.json || true
+          if [ "$code" != "201" ] && [ "$code" != "409" ]; then
+            msg=$(tr -d '\n' < /tmp/pages.json | head -c 170)
+            echo "::error title=pages-enable-HTTP-$code::$msg"
+            exit 1
+          fi
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
