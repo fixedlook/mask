@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Shield, Target, X, Minus, Plus, Crosshair } from 'lucide-react';
+import { ChevronDown, X, Minus, Plus } from 'lucide-react';
 import {
   NQ_SPEC,
   OpenPosition,
@@ -34,7 +34,31 @@ interface Props {
   disabled?: boolean;
 }
 
-const RISK_PRESETS = [10, 20, 40, 60];
+const BUY = '#2962ff';
+const SELL = '#f23645';
+
+function Field({
+  label,
+  children,
+  suffix,
+}: {
+  label: string;
+  children: React.ReactNode;
+  suffix?: string;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 py-[3px]">
+      <span className="text-[11px] text-[#787b86]">{label}</span>
+      <div className="flex items-center gap-1">
+        {children}
+        {suffix && <span className="text-[10px] text-[#787b86]">{suffix}</span>}
+      </div>
+    </div>
+  );
+}
+
+const inputCls =
+  'h-[26px] w-[92px] rounded-[3px] border border-[#363a45] bg-[#131722] px-2 text-right text-[11px] tabular-nums text-[#d1d4dc] outline-none focus:border-[#2962ff]';
 
 function OrderPanel({
   lastPrice,
@@ -52,19 +76,21 @@ function OrderPanel({
   onQtyChange,
   disabled,
 }: Props) {
-  const [tab, setTab] = useState<OrderType>('market');
+  const [orderType, setOrderType] = useState<OrderType>('market');
   const [qty, setQty] = useState(defaultQty);
   const [limitOffset, setLimitOffset] = useState(0);
-  const [tpTicks, setTpTicks] = useState<number | ''>(40);
-  const [slTicks, setSlTicks] = useState<number | ''>(20);
-  const [useTp, setUseTp] = useState(true);
-  const [useSl, setUseSl] = useState(true);
+  const [useTp, setUseTp] = useState(false);
+  const [useSl, setUseSl] = useState(false);
+  const [tpTicks, setTpTicks] = useState<number>(40);
+  const [slTicks, setSlTicks] = useState<number>(20);
 
   React.useEffect(() => setQty(defaultQty), [defaultQty]);
 
   const price = lastPrice ?? 0;
-  const orderPrice =
-    tab === 'market' ? price : tab === 'limit' ? snapToTick(price + limitOffset * 0.25 * (limitOffset > 0 ? 1 : 1)) : snapToTick(price + limitOffset * 0.25);
+  const lastTick = price ? snapToTick(price) : 0;
+  const bid = lastTick ? lastTick - 0.25 : 0;
+  const ask = lastTick ? lastTick + 0.25 : 0;
+  const limitPrice = lastTick ? snapToTick(lastTick + limitOffset * 0.25) : 0;
 
   const setQtySafe = (q: number) => {
     const v = Math.max(1, Math.min(500, Math.round(q)));
@@ -75,401 +101,352 @@ function OrderPanel({
   const submit = (side: OrderSide) => {
     onPlaceOrder(
       side,
-      tab,
+      orderType,
       qty,
-      tab === 'market' ? null : snapToTick(orderPrice),
-      useTp && tpTicks !== '' ? Number(tpTicks) : null,
-      useSl && slTicks !== '' ? Number(slTicks) : null
+      orderType === 'market' ? null : limitPrice,
+      useTp ? Math.max(1, tpTicks) : null,
+      useSl ? Math.max(1, slTicks) : null
     );
   };
 
-  // Synthetic DOM around the current price (deterministic sizes)
+  // Deterministic depth-of-market ladder around the last price
   const dom = useMemo(() => {
     if (!price) return [];
     const rows: { price: number; bid: number; ask: number }[] = [];
     const center = Math.round(price / 0.25) * 0.25;
     for (let i = 8; i >= -7; i--) {
       const p = center + i * 0.25;
-      const seed = Math.abs(Math.sin(p * 12.9898) * 43758.5453);
-      const size = Math.round(8 + (seed % 1) * 120);
-      const seed2 = Math.abs(Math.sin(p * 78.233) * 12345.6789);
-      const size2 = Math.round(8 + (seed2 % 1) * 120);
-      rows.push({ price: p, bid: size, ask: size2 });
+      const s1 = Math.abs(Math.sin(p * 12.9898) * 43758.5453) % 1;
+      const s2 = Math.abs(Math.sin(p * 78.233) * 12345.6789) % 1;
+      rows.push({ price: p, bid: Math.round(4 + s1 * 130), ask: Math.round(4 + s2 * 130) });
     }
     return rows;
   }, [price]);
 
   const upnlPct = position
-    ? ((unrealized + position.realizedPartialPnl) / Math.max(1, Math.abs(position.avgEntry * NQ_SPEC.pointValue * position.qty))) * 100
+    ? (unrealized / Math.max(1, Math.abs(position.avgEntry * NQ_SPEC.pointValue * position.qty))) * 100
     : 0;
 
   return (
-    <div className="flex w-[268px] flex-none flex-col border-l border-tv-border bg-tv-panel text-[#d1d4dc]">
-      <div className="flex items-center justify-between border-b border-tv-border px-3 py-2">
-        <span className="text-[12px] font-semibold uppercase tracking-wide text-tv-muted">
-          Order Ticket
-        </span>
-        <span className="rounded bg-[#2a2e39] px-1.5 py-0.5 text-[10px] font-bold">NQ1!</span>
+    <div className="flex w-[262px] flex-none flex-col border-l border-[#2a2e39] bg-[#1e222d] text-[#d1d4dc]">
+      {/* symbol header */}
+      <div className="flex h-9 flex-none items-center justify-between border-b border-[#2a2e39] px-3">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-[13px] font-bold text-white">NQ1!</span>
+          <span className="text-[10px] text-[#787b86]">CME_MINI · NQ</span>
+        </div>
+        <span className="rounded-[2px] bg-[#2a2e39] px-1 text-[9px] tracking-wide text-[#b2b5be]">PAPER</span>
       </div>
 
-      {/* price strip */}
-      <div className="flex items-center justify-between px-3 py-1.5 text-[11px]">
-        <span className="text-[#f23645] tabular-nums">
-          BID {price ? (snapToTick(price) - 0.25).toFixed(2) : '—'}
-        </span>
-        <span className="text-[13px] font-bold tabular-nums text-white">
-          {price ? price.toFixed(2) : '—'}
-        </span>
-        <span className="text-[#089981] tabular-nums">
-          ASK {price ? (snapToTick(price) + 0.25).toFixed(2) : '—'}
-        </span>
-      </div>
-
-      {/* account mini */}
-      <div className="mx-2 mb-2 grid grid-cols-3 gap-1 rounded-md bg-[#131722] px-2 py-1.5 text-center">
-        <div>
-          <div className="text-[9px] uppercase text-tv-muted">Equity</div>
-          <div className="text-[11px] font-semibold tabular-nums">{formatUSD(balance + unrealized)}</div>
-        </div>
-        <div>
-          <div className="text-[9px] uppercase text-tv-muted">Open P/L</div>
-          <div
-            className="text-[11px] font-semibold tabular-nums"
-            style={{ color: unrealized >= 0 ? '#089981' : '#f23645' }}
-          >
-            {formatUSD(unrealized, true)}
-          </div>
-        </div>
-        <div>
-          <div className="text-[9px] uppercase text-tv-muted">Day P/L</div>
-          <div
-            className="text-[11px] font-semibold tabular-nums"
-            style={{ color: dailyPnl >= 0 ? '#089981' : '#f23645' }}
-          >
-            {formatUSD(dailyPnl, true)}
-          </div>
-        </div>
-      </div>
-
-      {disabled && (
-        <div className="mx-2 mb-2 rounded bg-[#2a2e39] px-2 py-1 text-[10px] text-[#ff9800]">
-          Enable Bar Replay to place orders
-        </div>
-      )}
-
-      {/* order type tabs */}
-      <div className="mx-2 mb-2 flex rounded-md bg-[#131722] p-0.5">
-        {(['market', 'limit', 'stop'] as OrderType[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`flex-1 rounded py-1 text-[11px] font-semibold capitalize transition ${
-              tab === t ? 'bg-[#2a2e39] text-white' : 'text-[#787b86] hover:text-white'
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {/* quantity */}
-      <div className="mx-2 mb-2">
-        <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-tv-muted">
-          <span>Quantity (contracts)</span>
-          <span className="normal-case text-[10px] text-tv-muted">
-            {qty * NQ_SPEC.tickValue * 4} $ / point
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            className="grid h-7 w-7 place-items-center rounded bg-[#131722] hover:bg-[#2a2e39]"
-            onClick={() => setQtySafe(qty - 1)}
-          >
-            <Minus size={13} />
-          </button>
-          <input
-            type="number"
-            min={1}
-            value={qty}
-            onChange={(e) => setQtySafe(parseInt(e.target.value, 10) || 1)}
-            className="h-7 w-full rounded bg-[#131722] px-2 text-center text-[12px] font-semibold tabular-nums outline-none ring-1 ring-transparent focus:ring-[#2962ff]"
-          />
-          <button
-            className="grid h-7 w-7 place-items-center rounded bg-[#131722] hover:bg-[#2a2e39]"
-            onClick={() => setQtySafe(qty + 1)}
-          >
-            <Plus size={13} />
-          </button>
-        </div>
-        <div className="mt-1 flex gap-1">
-          {[1, 2, 5, 10].map((q) => (
-            <button
-              key={q}
-              onClick={() => setQtySafe(q)}
-              className={`flex-1 rounded py-0.5 text-[10px] ${
-                qty === q ? 'bg-[#2962ff] text-white' : 'bg-[#131722] text-[#b2b5be] hover:bg-[#2a2e39]'
-              }`}
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* limit price */}
-      {tab !== 'market' && (
-        <div className="mx-2 mb-2">
-          <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-wide text-tv-muted">
-            <span>{tab === 'limit' ? 'Limit price' : 'Stop price'}</span>
-            <button
-              onClick={() => setLimitOffset(0)}
-              className="normal-case text-[10px] text-[#2962ff] hover:underline"
-            >
-              Reset
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              className="grid h-7 w-7 place-items-center rounded bg-[#131722] hover:bg-[#2a2e39]"
-              onClick={() => setLimitOffset((o) => o - 1)}
-            >
-              <Minus size={13} />
-            </button>
-            <div className="flex h-7 flex-1 items-center justify-center rounded bg-[#131722] text-[12px] font-semibold tabular-nums">
-              {orderPrice.toFixed(2)}
-            </div>
-            <button
-              className="grid h-7 w-7 place-items-center rounded bg-[#131722] hover:bg-[#2a2e39]"
-              onClick={() => setLimitOffset((o) => o + 1)}
-            >
-              <Plus size={13} />
-            </button>
-          </div>
-          <div className="mt-1 text-right text-[10px] text-tv-muted tabular-nums">
-            {limitOffset === 0 ? 'at market' : `${Math.abs(limitOffset)} ticks ${limitOffset > 0 ? 'above' : 'below'}`}
-          </div>
-        </div>
-      )}
-
-      {/* brackets */}
-      <div className="mx-2 mb-2 space-y-1.5">
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setUseTp((v) => !v)}
-            className={`grid h-5 w-5 place-items-center rounded ${
-              useTp ? 'bg-[#089981] text-white' : 'bg-[#131722] text-[#787b86]'
-            }`}
-            title="Take profit"
-          >
-            <Target size={12} />
-          </button>
-          <span className="w-9 text-[10px] text-tv-muted">TP</span>
-          <input
-            type="number"
-            value={tpTicks}
-            onChange={(e) => setTpTicks(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10)))}
-            className="h-6 w-14 rounded bg-[#131722] px-1.5 text-right text-[11px] tabular-nums outline-none focus:ring-1 focus:ring-[#089981]"
-          />
-          <span className="text-[10px] text-tv-muted">ticks</span>
-          <span className="ml-auto text-[10px] tabular-nums text-[#089981]">
-            {useTp && tpTicks !== '' ? `+$${(Number(tpTicks) * NQ_SPEC.tickValue * qty).toFixed(0)}` : '—'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setUseSl((v) => !v)}
-            className={`grid h-5 w-5 place-items-center rounded ${
-              useSl ? 'bg-[#f23645] text-white' : 'bg-[#131722] text-[#787b86]'
-            }`}
-            title="Stop loss"
-          >
-            <Shield size={12} />
-          </button>
-          <span className="w-9 text-[10px] text-tv-muted">SL</span>
-          <input
-            type="number"
-            value={slTicks}
-            onChange={(e) => setSlTicks(e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10)))}
-            className="h-6 w-14 rounded bg-[#131722] px-1.5 text-right text-[11px] tabular-nums outline-none focus:ring-1 focus:ring-[#f23645]"
-          />
-          <span className="text-[10px] text-tv-muted">ticks</span>
-          <span className="ml-auto text-[10px] tabular-nums text-[#f23645]">
-            {useSl && slTicks !== '' ? `-$${(Number(slTicks) * NQ_SPEC.tickValue * qty).toFixed(0)}` : '—'}
-          </span>
-        </div>
-        <div className="flex gap-1">
-          {RISK_PRESETS.map((r) => (
-            <button
-              key={r}
-              onClick={() => {
-                setSlTicks(r);
-                setTpTicks(r * 2);
-                setUseSl(true);
-                setUseTp(true);
-              }}
-              className="flex-1 rounded bg-[#131722] py-0.5 text-[9px] text-tv-muted hover:bg-[#2a2e39] hover:text-white"
-            >
-              1:{r === 20 ? '2' : r === 40 ? '1' : r === 10 ? '4' : '3'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* buy / sell */}
-      <div className="mx-2 grid grid-cols-2 gap-1.5">
+      {/* buy / sell — TradingView trading panel buttons */}
+      <div className="grid flex-none grid-cols-2 gap-[2px] px-2 pt-2">
         <button
           disabled={disabled || !price}
           onClick={() => submit('sell')}
-          className="flex flex-col items-center rounded bg-[#f23645] py-1.5 text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          style={{ background: SELL }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#d92b38')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = SELL)}
         >
-          <span className="flex items-center gap-1 text-[12px] font-bold">
-            <ArrowDown size={13} /> SELL
-          </span>
-          <span className="text-[10px] opacity-90 tabular-nums">
-            {price ? (snapToTick(price) - 0.25).toFixed(2) : '—'}
+          <span className="text-[13px] font-bold leading-none tracking-wide">SELL</span>
+          <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
+            {price ? bid.toFixed(2) : '—'}
           </span>
         </button>
         <button
           disabled={disabled || !price}
           onClick={() => submit('buy')}
-          className="flex flex-col items-center rounded bg-[#089981] py-1.5 text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          className="group flex h-[52px] flex-col items-center justify-center rounded-[3px] text-white transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+          style={{ background: BUY }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#1e53e5')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = BUY)}
         >
-          <span className="flex items-center gap-1 text-[12px] font-bold">
-            <ArrowUp size={13} /> BUY
-          </span>
-          <span className="text-[10px] opacity-90 tabular-nums">
-            {price ? (snapToTick(price) + 0.25).toFixed(2) : '—'}
+          <span className="text-[13px] font-bold leading-none tracking-wide">BUY</span>
+          <span className="mt-[3px] text-[11px] leading-none tabular-nums opacity-90">
+            {price ? ask.toFixed(2) : '—'}
           </span>
         </button>
       </div>
 
-      {/* live position */}
-      {position && (
-        <div className="mx-2 mt-2 rounded-md border border-[#2a2e39] bg-[#131722] p-2">
-          <div className="mb-1 flex items-center justify-between">
-            <span
-              className="flex items-center gap-1 text-[11px] font-bold"
-              style={{ color: position.side === 'long' ? '#089981' : '#f23645' }}
+      {/* account line */}
+      <div className="flex flex-none items-center justify-between px-3 py-1.5 text-[10px] text-[#787b86]">
+        <span>
+          Equity <span className="text-[#d1d4dc] tabular-nums">{formatUSD(balance + unrealized)}</span>
+        </span>
+        <span>
+          Open{' '}
+          <span
+            className="tabular-nums"
+            style={{ color: unrealized >= 0 ? '#089981' : '#f23645' }}
+          >
+            {formatUSD(unrealized, true)}
+          </span>
+        </span>
+        <span>
+          Day{' '}
+          <span className="tabular-nums" style={{ color: dailyPnl >= 0 ? '#089981' : '#f23645' }}>
+            {formatUSD(dailyPnl, true)}
+          </span>
+        </span>
+      </div>
+
+      {disabled && (
+        <div className="mx-2 mb-1 rounded-[3px] bg-[#2a2e39] px-2 py-1 text-[10px] text-[#ff9800]">
+          Bar Replay is off — no order entry
+        </div>
+      )}
+
+      {/* ticket */}
+      <div className="flex-none border-t border-[#2a2e39] px-2 py-1.5">
+        <Field label="Order type">
+          <div className="relative">
+            <select
+              value={orderType}
+              onChange={(e) => setOrderType(e.target.value as OrderType)}
+              className="h-[26px] w-[92px] appearance-none rounded-[3px] border border-[#363a45] bg-[#131722] pl-2 pr-6 text-[11px] capitalize text-[#d1d4dc] outline-none focus:border-[#2962ff]"
             >
-              {position.side === 'long' ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-              {position.side.toUpperCase()} {position.qty} NQ
+              <option value="market">Market</option>
+              <option value="limit">Limit</option>
+              <option value="stop">Stop</option>
+            </select>
+            <ChevronDown size={11} className="pointer-events-none absolute right-1.5 top-[7px] text-[#787b86]" />
+          </div>
+        </Field>
+
+        <Field label="Quantity" suffix="contracts">
+          <div className="flex items-center">
+            <button
+              onClick={() => setQtySafe(qty - 1)}
+              className="grid h-[26px] w-[22px] place-items-center rounded-l-[3px] border border-r-0 border-[#363a45] bg-[#131722] text-[#787b86] hover:text-white"
+            >
+              <Minus size={11} />
+            </button>
+            <input
+              type="number"
+              min={1}
+              value={qty}
+              onChange={(e) => setQtySafe(parseInt(e.target.value, 10) || 1)}
+              className="h-[26px] w-[48px] border-y border-[#363a45] bg-[#131722] text-center text-[11px] font-semibold tabular-nums text-white outline-none focus:border-[#2962ff]"
+            />
+            <button
+              onClick={() => setQtySafe(qty + 1)}
+              className="grid h-[26px] w-[22px] place-items-center rounded-r-[3px] border border-l-0 border-[#363a45] bg-[#131722] text-[#787b86] hover:text-white"
+            >
+              <Plus size={11} />
+            </button>
+          </div>
+        </Field>
+
+        <Field label="Price">
+          <div className="flex items-center">
+            <button
+              onClick={() => setLimitOffset((o) => o - 1)}
+              className="grid h-[26px] w-[22px] place-items-center rounded-l-[3px] border border-r-0 border-[#363a45] bg-[#131722] text-[#787b86] hover:text-white"
+            >
+              <Minus size={11} />
+            </button>
+            <button
+              onClick={() => setLimitOffset(0)}
+              className="h-[26px] w-[70px] border-y border-[#363a45] bg-[#131722] text-center text-[11px] tabular-nums text-[#d1d4dc] hover:text-white"
+              title="Reset to last price"
+            >
+              {orderType === 'market' ? 'Market' : limitPrice.toFixed(2)}
+            </button>
+            <button
+              onClick={() => setLimitOffset((o) => o + 1)}
+              className="grid h-[26px] w-[22px] place-items-center rounded-r-[3px] border border-l-0 border-[#363a45] bg-[#131722] text-[#787b86] hover:text-white"
+            >
+              <Plus size={11} />
+            </button>
+          </div>
+        </Field>
+
+        {/* brackets */}
+        <div className="mt-1 border-t border-[#2a2e39] pt-1">
+          <div className="flex items-center gap-[3px]">
+            <button
+              onClick={() => setUseTp((v) => !v)}
+              className={`grid h-[15px] w-[15px] flex-none place-items-center rounded-[2px] border ${
+                useTp ? 'border-[#089981] bg-[#089981]' : 'border-[#4c525e]'
+              }`}
+            >
+              {useTp && <span className="text-[9px] leading-none text-white">✓</span>}
+            </button>
+            <span className="w-[62px] text-[11px] text-[#787b86]">Take profit</span>
+            <input
+              type="number"
+              step={0.25}
+              disabled={!useTp}
+              value={useTp ? snapToTick(lastTick + tpTicks * 0.25).toFixed(2) : ''}
+              placeholder="—"
+              onChange={(e) => {
+                const p = parseFloat(e.target.value);
+                if (Number.isFinite(p)) setTpTicks(Math.max(1, Math.round((p - lastTick) / 0.25)));
+              }}
+              className={`${inputCls} disabled:opacity-40`}
+            />
+            <span className="w-[20px] text-right text-[9px] text-[#787b86]">{useTp ? `${tpTicks}t` : ''}</span>
+          </div>
+          <div className="mt-[3px] flex items-center gap-[3px]">
+            <button
+              onClick={() => setUseSl((v) => !v)}
+              className={`grid h-[15px] w-[15px] flex-none place-items-center rounded-[2px] border ${
+                useSl ? 'border-[#f23645] bg-[#f23645]' : 'border-[#4c525e]'
+              }`}
+            >
+              {useSl && <span className="text-[9px] leading-none text-white">✓</span>}
+            </button>
+            <span className="w-[62px] text-[11px] text-[#787b86]">Stop loss</span>
+            <input
+              type="number"
+              step={0.25}
+              disabled={!useSl}
+              value={useSl ? snapToTick(lastTick - slTicks * 0.25).toFixed(2) : ''}
+              placeholder="—"
+              onChange={(e) => {
+                const p = parseFloat(e.target.value);
+                if (Number.isFinite(p)) setSlTicks(Math.max(1, Math.round((lastTick - p) / 0.25)));
+              }}
+              className={`${inputCls} disabled:opacity-40`}
+            />
+            <span className="w-[20px] text-right text-[9px] text-[#787b86]">{useSl ? `${slTicks}t` : ''}</span>
+          </div>
+          <div className="mt-1 flex items-center gap-1 text-[9px] text-[#787b86]">
+            <span>Risk</span>
+            <span className="tabular-nums text-[#f23645]">
+              {useSl ? formatUSD(-slTicks * NQ_SPEC.tickValue * qty) : '—'}
             </span>
-            <span className="text-[10px] tabular-nums text-tv-muted">
-              @ {position.avgEntry.toFixed(2)}
+            <span>· Reward</span>
+            <span className="tabular-nums text-[#089981]">
+              {useTp ? formatUSD(tpTicks * NQ_SPEC.tickValue * qty) : '—'}
             </span>
           </div>
-          <div className="mb-1.5 flex items-center justify-between text-[11px] tabular-nums">
-            <span className="text-tv-muted">Open P/L</span>
+        </div>
+      </div>
+
+      {/* open position */}
+      {position && (
+        <div className="mx-2 mb-1 flex-none rounded-[3px] border border-[#2a2e39] bg-[#131722] px-2 py-1.5">
+          <div className="flex items-center justify-between">
+            <span
+              className="text-[11px] font-bold tracking-wide"
+              style={{ color: position.side === 'long' ? BUY : SELL }}
+            >
+              {position.side === 'long' ? 'LONG' : 'SHORT'} {position.qty} NQ1!
+            </span>
+            <span className="text-[10px] tabular-nums text-[#787b86]">@ {position.avgEntry.toFixed(2)}</span>
+          </div>
+          <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums">
+            <span className="text-[#787b86]">Open P/L</span>
             <span style={{ color: unrealized >= 0 ? '#089981' : '#f23645' }}>
               {formatUSD(unrealized, true)} ({upnlPct.toFixed(2)}%)
             </span>
           </div>
-          <div className="mb-1 grid grid-cols-2 gap-1">
-            <div>
-              <div className="text-[9px] uppercase text-[#089981]">Take profit</div>
-              <input
-                type="number"
-                step={0.25}
-                value={position.tp ?? ''}
-                onChange={(e) =>
-                  onModifyPosition({ tp: e.target.value === '' ? null : snapToTick(parseFloat(e.target.value)) })
-                }
-                placeholder="—"
-                className="h-6 w-full rounded bg-[#1e222d] px-1 text-[11px] tabular-nums outline-none focus:ring-1 focus:ring-[#089981]"
-              />
-            </div>
-            <div>
-              <div className="text-[9px] uppercase text-[#f23645]">Stop loss</div>
-              <input
-                type="number"
-                step={0.25}
-                value={position.sl ?? ''}
-                onChange={(e) =>
-                  onModifyPosition({ sl: e.target.value === '' ? null : snapToTick(parseFloat(e.target.value)) })
-                }
-                placeholder="—"
-                className="h-6 w-full rounded bg-[#1e222d] px-1 text-[11px] tabular-nums outline-none focus:ring-1 focus:ring-[#f23645]"
-              />
-            </div>
+          <div className="mt-1 flex items-center gap-1 text-[10px]">
+            <span className="text-[#787b86]">TP</span>
+            <input
+              type="number"
+              step={0.25}
+              value={position.tp ?? ''}
+              placeholder="—"
+              onChange={(e) =>
+                onModifyPosition({ tp: e.target.value === '' ? null : snapToTick(parseFloat(e.target.value)) })
+              }
+              className="h-[22px] w-full rounded-[2px] border border-[#363a45] bg-[#1e222d] px-1.5 text-right tabular-nums text-[#089981] outline-none focus:border-[#089981]"
+            />
+            <span className="text-[#787b86]">SL</span>
+            <input
+              type="number"
+              step={0.25}
+              value={position.sl ?? ''}
+              placeholder="—"
+              onChange={(e) =>
+                onModifyPosition({ sl: e.target.value === '' ? null : snapToTick(parseFloat(e.target.value)) })
+              }
+              className="h-[22px] w-full rounded-[2px] border border-[#363a45] bg-[#1e222d] px-1.5 text-right tabular-nums text-[#f23645] outline-none focus:border-[#f23645]"
+            />
           </div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="mt-1 grid grid-cols-2 gap-1">
             <button
               onClick={() => onModifyPosition({ qty: Math.max(1, position.qty - 1) })}
-              className="rounded bg-[#2a2e39] py-1 text-[10px] hover:bg-[#363a45]"
+              className="h-[22px] rounded-[2px] border border-[#363a45] text-[10px] text-[#b2b5be] hover:bg-[#2a2e39]"
             >
-              −1 contract
+              Close 1
             </button>
             <button
               onClick={onFlatten}
-              className="flex items-center justify-center gap-1 rounded bg-[#f23645] py-1 text-[10px] font-semibold text-white hover:brightness-110"
+              className="flex h-[22px] items-center justify-center gap-1 rounded-[2px] text-[10px] font-semibold text-white hover:brightness-110"
+              style={{ background: SELL }}
             >
-              <X size={11} /> Flatten
+              <X size={10} /> Close position
             </button>
           </div>
         </div>
       )}
 
-      {/* working orders */}
       {workingOrders.length > 0 && (
-        <div className="mx-2 mt-2 rounded-md border border-[#2a2e39] bg-[#131722] p-2">
-          <div className="mb-1 text-[9px] uppercase tracking-wide text-tv-muted">Working orders</div>
+        <div className="mx-2 mb-1 flex-none rounded-[3px] border border-[#2a2e39] bg-[#131722] px-2 py-1">
+          <div className="mb-0.5 text-[9px] uppercase tracking-wide text-[#787b86]">Working</div>
           {workingOrders.map((o) => (
-            <div key={o.id} className="flex items-center justify-between py-0.5 text-[10px] tabular-nums">
-              <span style={{ color: o.side === 'buy' ? '#089981' : '#f23645' }}>
-                {o.side.toUpperCase()} {o.qty} · {o.type === 'limit' ? 'LMT' : 'STP'} {o.price.toFixed(2)}
+            <div key={o.id} className="flex items-center justify-between py-[1px] text-[10px] tabular-nums">
+              <span style={{ color: o.side === 'buy' ? BUY : SELL }}>
+                {o.side.toUpperCase()} {o.qty} {o.type === 'limit' ? 'LMT' : 'STP'} {o.price.toFixed(2)}
               </span>
-              <button onClick={() => onCancelOrder(o.id)} className="text-tv-muted hover:text-[#f23645]">
-                <X size={11} />
+              <button onClick={() => onCancelOrder(o.id)} className="text-[#787b86] hover:text-[#f23645]">
+                <X size={10} />
               </button>
             </div>
           ))}
         </div>
       )}
 
-      {/* DOM ladder */}
-      <div className="mt-2 flex min-h-0 flex-1 flex-col border-t border-tv-border">
-        <div className="flex items-center justify-between px-3 py-1 text-[9px] uppercase tracking-wide text-tv-muted">
-          <span className="flex items-center gap-1">
-            <Crosshair size={10} /> Depth of market
-          </span>
+      {/* depth of market */}
+      <div className="mt-1 flex min-h-0 flex-1 flex-col border-t border-[#2a2e39]">
+        <div className="flex items-center justify-between px-2 py-1 text-[9px] uppercase tracking-wide text-[#787b86]">
+          <span>Depth of market</span>
           <span>Bid / Ask</span>
         </div>
-        <div className="min-h-0 flex-1 overflow-hidden px-2 pb-2">
+        <div className="min-h-0 flex-1 overflow-hidden px-1.5 pb-1">
           {dom.map((row) => {
             const isAsk = row.price > price;
+            const isLast = Math.abs(row.price - lastTick) < 0.001;
             return (
               <div
                 key={row.price}
                 className="group relative flex h-[17px] items-center text-[10px] tabular-nums"
               >
                 <div
-                  className="absolute inset-y-0 left-0 bg-[#089981]/12"
-                  style={{ width: `${Math.min(100, row.bid / 1.6)}%` }}
+                  className="absolute inset-y-0 left-0"
+                  style={{ width: `${Math.min(100, row.bid / 1.5)}%`, background: 'rgba(41,98,255,0.13)' }}
                 />
                 <div
-                  className="absolute inset-y-0 right-0 bg-[#f23645]/12"
-                  style={{ width: `${Math.min(100, row.ask / 1.6)}%` }}
+                  className="absolute inset-y-0 right-0"
+                  style={{ width: `${Math.min(100, row.ask / 1.5)}%`, background: 'rgba(242,54,69,0.13)' }}
                 />
-                <span className="relative z-10 w-10 text-[#089981]">{row.bid}</span>
+                <span className="relative z-10 w-9 pl-1" style={{ color: '#2962ff' }}>
+                  {row.bid}
+                </span>
                 <button
-                  className={`relative z-10 flex-1 text-center font-medium ${
-                    isAsk ? 'text-[#f23645]' : 'text-[#089981]'
-                  } group-hover:underline`}
+                  className={`relative z-10 flex-1 rounded-[2px] text-center font-medium ${
+                    isLast ? 'text-white' : isAsk ? 'text-[#f23645]' : 'text-[#2962ff]'
+                  } ${isLast ? 'bg-[#363a45]' : 'group-hover:bg-[#2a2e39]'}`}
                   onClick={() => {
-                    setTab('limit');
-                    const offset = Math.round((row.price - price) / 0.25);
-                    setLimitOffset(offset);
+                    setOrderType('limit');
+                    setLimitOffset(Math.round((row.price - lastTick) / 0.25));
                   }}
+                  title="Click a price to prepare a limit order"
                 >
                   {row.price.toFixed(2)}
                 </button>
-                <span className="relative z-10 w-10 text-right text-[#f23645]">{row.ask}</span>
+                <span className="relative z-10 w-9 pr-1 text-right" style={{ color: '#f23645' }}>
+                  {row.ask}
+                </span>
               </div>
             );
           })}
         </div>
-        <div className="border-t border-tv-border px-3 py-1 text-[9px] text-tv-muted">
-          Starting balance {formatUSD(startingBalance)}
+        <div className="border-t border-[#2a2e39] px-2 py-1 text-[9px] text-[#787b86]">
+          Balance {formatUSD(balance)} · start {formatUSD(startingBalance)}
         </div>
       </div>
     </div>

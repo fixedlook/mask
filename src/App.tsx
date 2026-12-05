@@ -35,6 +35,8 @@ import {
 import { getAllDatasets, getAllSessions, saveSession, deleteSession, deleteDataset, StoredDataset } from './engine/db';
 import { importCsvFile, loadAllData } from './engine/dataLoader';
 import { formatFullTime, TIMEZONES } from './engine/format';
+import { ChartSettings, loadSettings, saveSettings } from './chartSettings';
+import SettingsDialog from './components/SettingsDialog';
 
 const DEFAULT_BALANCE = 100000;
 const COMMISSION_PER_SIDE = 2.1;
@@ -62,7 +64,11 @@ export default function App() {
   const [tf, setTf] = useState<Timeframe>('1m');
   const [style, setStyle] = useState<ChartStyle>('candles');
   const [timezone, setTimezone] = useState('America/New_York');
-  const [showVolume, setShowVolume] = useState(true);
+  const [chartSettings, setChartSettings] = useState<ChartSettings>(() => loadSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    saveSettings(chartSettings);
+  }, [chartSettings]);
   const [activeTool, setActiveTool] = useState<DrawingToolType>('cursor');
   const [magnet, setMagnet] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -811,8 +817,11 @@ export default function App() {
           setBottomTabHint((v) => v + 1);
         }}
         onResetView={() => setViewNonce((v) => v + 1)}
-        showVolume={showVolume}
-        onToggleVolume={() => setShowVolume((v) => !v)}
+        showVolume={chartSettings.showVolume}
+        onToggleVolume={() =>
+          setChartSettings((s) => ({ ...s, showVolume: !s.showVolume }))
+        }
+        onOpenSettings={() => setSettingsOpen(true)}
         sessions={sessions}
         activeSessionId={sessionId}
         onSelectSession={loadSessionById}
@@ -855,7 +864,7 @@ export default function App() {
             onModifyPosition={modifyPosition}
             onRemoveBracket={removeBracket}
             onCancelOrder={cancelOrder}
-            showVolume={showVolume}
+            settings={chartSettings}
             countdown={countdown}
             livePrice={livePrice}
             viewNonce={viewNonce}
@@ -1028,6 +1037,13 @@ export default function App() {
         currentTs={currentTs}
         timezone={timezone}
         totalBars={bars1m.length}
+      />
+
+      <SettingsDialog
+        open={settingsOpen}
+        settings={chartSettings}
+        onClose={() => setSettingsOpen(false)}
+        onApply={(next) => setChartSettings(next)}
       />
 
       <DataModal

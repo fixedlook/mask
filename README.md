@@ -19,7 +19,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
 - `NQ1!` only — tick size `0.25`, `$5.00`/tick, `$20.00`/point, manual contract sizing (1–500).
 
 **Paper trading**
-- Market / Limit / Stop tickets, TP/SL in ticks, one-click risk presets, synthetic depth-of-market ladder.
+- TradingView-style trading panel: flat blue BUY / red SELL with bid/ask, order-type selector, contract
+  quantity stepper, limit/stop price, TP/SL price fields with tick offsets, risk/reward preview and a
+  bid/ask depth-of-market ladder.
 - On-chart bracket lines: entry, TP and SL with `$` PnL pills, `✕` to remove a bracket or close the position
   from the chart, draggable TP/SL lines, live unrealised PnL badge.
 - Scale in, partial close, reverse, flatten. Commission per side is applied to the balance.
@@ -27,8 +29,14 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   equity curve, and session-journal statistics (win rate, profit factor, expectancy, avg R, max drawdown).
 
 **Charting**
-- HTML5 canvas engine: candles / hollow candles / bars / line / area, volume, pan, wheel zoom at the cursor,
-  price-axis drag, crosshair with axis tags, live price line with pulsing tick dot and bar countdown.
+- HTML5 canvas engine: candles / hollow candles / bars / line / area, volume, free panning, TradingView-style
+  navigation (wheel scrolls through time, Ctrl/⌘ + wheel zooms at the cursor, drag the price axis to stretch
+  price, drag the time axis to stretch time, double-click the price axis to reset), crosshair with axis tags,
+  live price line with axis tag and bar countdown.
+- Full **Chart settings** dialog (gear in the toolbar or "Chart settings…" in the chart-style menu):
+  background and grid colors, candle body/wick/border colors with themes, what to show (grid, watermark,
+  volume, status line, countdown, timezone label, price line/tag, crosshair style), price-label density and
+  scale margins, and the mouse-wheel behaviour. Settings persist in localStorage.
 - Timeframes 1m · 3m · 5m · 15m · 30m · 1h · 4h · 1D, aggregated from the 1-minute base with no repainting.
 - Timezone switcher in the bottom-right corner of the time axis (UTC, New York, Chicago, Los Angeles, London,
   Berlin, Rome, Tokyo, Hong Kong, Singapore, Sydney, exchange time).

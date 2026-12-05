@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Layers,
   RotateCcw,
+  Settings,
 } from 'lucide-react';
 import { ChartStyle, SessionSummaryLite, Timeframe } from '../types';
 import { TIMEZONES } from '../engine/format';
@@ -31,6 +32,7 @@ interface Props {
   onResetView: () => void;
   showVolume: boolean;
   onToggleVolume: () => void;
+  onOpenSettings: () => void;
   sessions: SessionSummaryLite[];
   activeSessionId: string;
   onSelectSession: (id: string) => void;
@@ -60,6 +62,7 @@ function TopToolbar({
   onResetView,
   showVolume,
   onToggleVolume,
+  onOpenSettings,
   sessions,
   activeSessionId,
   onSelectSession,
@@ -151,6 +154,16 @@ function TopToolbar({
               <BarChart2 size={14} />
               Volume {showVolume ? '✓' : ''}
             </button>
+            <button
+              onClick={() => {
+                onOpenSettings();
+                setStyleOpen(false);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-[#b2b5be] hover:bg-[#2a2e39]"
+            >
+              <Settings size={14} />
+              Chart settings…
+            </button>
           </div>
         )}
       </div>
@@ -171,6 +184,14 @@ function TopToolbar({
         onClick={onResetView}
       >
         <RotateCcw size={15} />
+      </button>
+
+      <button
+        className="rounded p-1.5 hover:bg-[#2a2e39]"
+        title="Chart settings"
+        onClick={onOpenSettings}
+      >
+        <Settings size={15} />
       </button>
 
       <div className="mx-1 h-5 w-px bg-tv-border" />

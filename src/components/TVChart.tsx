@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { buildReplayCandles, findBarIndexAtOrBefore } from '../engine/resampler';
 import { evaluateIntraBar } from '../engine/tickSimulator';
+import { ChartSettings } from '../chartSettings';
 import {
   formatAxisLabel,
   formatFullTime,
@@ -57,7 +58,7 @@ export interface TVChartProps {
   onRemoveBracket: (which: 'tp' | 'sl') => void;
   onCancelOrder: (id: string) => void;
   onCreateOrderFromDrawing: (d: DrawingObject) => void;
-  showVolume: boolean;
+  settings: ChartSettings;
   countdown: number;
   livePrice: number | null;
   viewNonce: number;
@@ -91,7 +92,7 @@ interface Draft {
 }
 
 const MIN_BARS = 12;
-const MAX_BARS = 1600;
+const MAX_BARS = 3000;
 const DEFAULT_BARS = 190;
 
 function clamp(v: number, a: number, b: number) {
@@ -147,7 +148,7 @@ export default function TVChart(props: TVChartProps) {
     onRemoveBracket,
     onCancelOrder,
     onCreateOrderFromDrawing,
-    showVolume,
+    settings,
     countdown,
     livePrice,
     viewNonce,
@@ -170,6 +171,10 @@ export default function TVChart(props: TVChartProps) {
   const [scaleShift, setScaleShift] = useState(0);
   const scaleShiftRef = useRef(0);
   scaleShiftRef.current = scaleShift;
+  const [priceZoom, setPriceZoom] = useState(1);
+  const priceZoomRef = useRef(1);
+  priceZoomRef.current = priceZoom;
+  const manualRangeRef = useRef<{ hi: number; lo: number } | null>(null);
 
   const draftRef = useRef<Draft | null>(null);
   const dragRef = useRef<
@@ -230,6 +235,8 @@ export default function TVChart(props: TVChartProps) {
     setView({ start: Math.max(0, len - count), end: len + 6 });
     followRef.current = true;
     setScaleShift(0);
+    setPriceZoom(1);
+    manualRangeRef.current = null;
   }, []);
 
   // Resize observer
@@ -519,6 +526,10 @@ export default function TVChart(props: TVChartProps) {
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
     const w = size.w;
     const h = size.h;
+    const BG = settings.bg;
+    const GRID = settings.gridColor;
+    const UP = settings.upColor;
+    const DOWN = settings.downColor;
     if (w === 0 || h === 0) return;
     if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
       canvas.width = Math.floor(w * dpr);
@@ -552,22 +563,40 @@ export default function TVChart(props: TVChartProps) {
     const to = clamp(vEnd, 0, Math.max(0, candles.length - 1));
     const visible = candles.slice(from, to + 1);
 
-    let hi = -Infinity;
-    let lo = Infinity;
+    let dataHi = -Infinity;
+    let dataLo = Infinity;
     for (const c of visible) {
-      if (c.high > hi) hi = c.high;
-      if (c.low < lo) lo = c.low;
+      if (c.high > dataHi) dataHi = c.high;
+      if (c.low < dataLo) dataLo = c.low;
     }
-    if (!Number.isFinite(hi) || !Number.isFinite(lo)) {
-      hi = 100;
-      lo = 0;
+    if (!Number.isFinite(dataHi) || !Number.isFinite(dataLo)) {
+      dataHi = 100;
+      dataLo = 0;
     }
-    const mid = (hi + lo) / 2;
-    let span = Math.max(4, hi - lo);
-    hi = mid + span * 0.56;
-    lo = mid - span * 0.56;
-    hi += scaleShiftRef.current;
-    lo += scaleShiftRef.current;
+    let span = Math.max(4, dataHi - dataLo);
+    if (settings.autoscale || !manualRangeRef.current) {
+      dataHi += span * (settings.marginTopPct / 100);
+      dataLo -= span * (settings.marginBottomPct / 100);
+      manualRangeRef.current = { hi: dataHi, lo: dataLo };
+    }
+    let hi = manualRangeRef.current.hi;
+    let lo = manualRangeRef.current.lo;
+    if (!settings.autoscale) {
+      // keep a stable manual scale and only expand if data runs outside it
+      if (dataHi > hi || dataLo < lo) {
+        const mid = (hi + lo) / 2;
+        const need = Math.max(hi - lo, (dataHi - dataLo) * 1.15);
+        hi = Math.max(dataHi, mid + need / 2);
+        lo = Math.min(dataLo, mid - need / 2);
+        manualRangeRef.current = { hi, lo };
+      }
+    }
+    {
+      const center = (hi + lo) / 2 + scaleShiftRef.current;
+      const half = ((hi - lo) / 2) / Math.max(0.05, priceZoomRef.current);
+      hi = center + half;
+      lo = center - half;
+    }
 
     const pxPerPoint = plotH / Math.max(1e-9, hi - lo);
     const topPrice = hi;
@@ -589,8 +618,8 @@ export default function TVChart(props: TVChartProps) {
     const yFor = (p: number) => (topPrice - p) * pxPerPoint;
 
     // ---------- grid ----------
-    const priceSteps = [0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
-    const priceStep = niceStep(70 / pxPerPoint, priceSteps);
+    const priceSteps = [0.25, 0.5, 1, 2, 2.5, 5, 10, 12.5, 20, 25, 50, 100, 200, 250, 500, 1000];
+    const priceStep = niceStep(settings.priceLabelSpacing / pxPerPoint, priceSteps);
     ctx.strokeStyle = GRID;
     ctx.lineWidth = 1;
     ctx.fillStyle = MUTED;
@@ -600,10 +629,12 @@ export default function TVChart(props: TVChartProps) {
     const firstP = Math.ceil(bottomPrice / priceStep) * priceStep;
     for (let p = firstP; p <= topPrice; p += priceStep) {
       const y = Math.round(yFor(p)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(plotW, y);
-      ctx.stroke();
+      if (settings.showGrid) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotW, y);
+        ctx.stroke();
+      }
       ctx.fillStyle = MUTED;
       ctx.fillText(formatNQPrice(p), plotW + 9, y);
     }
@@ -662,7 +693,7 @@ export default function TVChart(props: TVChartProps) {
     }
 
     // ---------- volume ----------
-    if (showVolume) {
+    if (settings.showVolume) {
       let maxVol = 0;
       for (const c of visible) if (c.volume > maxVol) maxVol = c.volume;
       if (maxVol > 0) {
@@ -671,7 +702,7 @@ export default function TVChart(props: TVChartProps) {
           const c = candles[i];
           const x = xFor(i);
           const bh = (c.volume / maxVol) * volH;
-          ctx.fillStyle = c.close >= c.open ? 'rgba(8,153,129,0.28)' : 'rgba(242,54,69,0.28)';
+          ctx.fillStyle = c.close >= c.open ? settings.volumeUp : settings.volumeDown;
           const bw = Math.max(1, barWpx * 0.66);
           ctx.fillRect(x - bw / 2, plotH - bh, bw, bh);
         }
@@ -706,7 +737,7 @@ export default function TVChart(props: TVChartProps) {
           else ctx.lineTo(x, y);
         }
       }
-      ctx.strokeStyle = BLUE;
+      ctx.strokeStyle = settings.upColor === '#089981' ? BLUE : settings.upColor;
       ctx.lineWidth = 1.8;
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -718,6 +749,8 @@ export default function TVChart(props: TVChartProps) {
         const x = xFor(i);
         const isUp = c.close >= c.open;
         const color = isUp ? UP : DOWN;
+        const wickColor = isUp ? settings.upWickColor : settings.downWickColor;
+        const borderColor = isUp ? settings.upBorderColor : settings.downBorderColor;
         const yHigh = yFor(c.high);
         const yLow = yFor(c.low);
 
@@ -735,31 +768,40 @@ export default function TVChart(props: TVChartProps) {
           continue;
         }
 
-        // wick
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1, Math.min(1.6, barWpx * 0.12));
-        ctx.beginPath();
-        ctx.moveTo(Math.round(x) + 0.5, Math.round(yHigh));
-        ctx.lineTo(Math.round(x) + 0.5, Math.round(yLow));
-        ctx.stroke();
+        if (settings.showWicks) {
+          ctx.strokeStyle = wickColor;
+          ctx.lineWidth = Math.max(1, Math.min(1.6, barWpx * 0.12));
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, Math.round(yHigh));
+          ctx.lineTo(Math.round(x) + 0.5, Math.round(yLow));
+          ctx.stroke();
+        }
 
         const yOpen = yFor(c.open);
         const yClose = yFor(c.close);
         const top = Math.min(yOpen, yClose);
         const bh = Math.max(1, Math.abs(yClose - yOpen));
-        const hollow = style === 'hollow' && isUp;
-        if (hollow) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(Math.round(x - bodyW / 2) + 0.5, Math.round(top) + 0.5, Math.round(bodyW) - 1, Math.round(bh) - 1);
-        } else {
-          ctx.fillStyle = color;
-          ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+        const hollow = (style === 'hollow' || settings.hollowUp) && isUp;
+        if (settings.showBody) {
+          if (hollow) {
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.round(x - bodyW / 2) + 0.5, Math.round(top) + 0.5, Math.round(bodyW) - 1, Math.round(bh) - 1);
+          } else {
+            ctx.fillStyle = color;
+            ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+            if (settings.showBorders) {
+              ctx.strokeStyle = borderColor;
+              ctx.lineWidth = 1;
+              ctx.strokeRect(Math.round(x - bodyW / 2) + 0.5, Math.round(top) + 0.5, Math.round(bodyW) - 1, Math.round(bh) - 1);
+            }
+          }
         }
       }
     }
 
     // ---------- watermark ----------
+    if (settings.showWatermark) {
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,0.035)';
     ctx.font = '700 54px -apple-system, "Trebuchet MS", Arial, sans-serif';
@@ -767,6 +809,7 @@ export default function TVChart(props: TVChartProps) {
     ctx.textBaseline = 'alphabetic';
     ctx.fillText('NQ1!', 16, plotH - 22);
     ctx.restore();
+    }
 
     // ---------- drawings ----------
     hotspotsRef.current = [];
@@ -985,28 +1028,18 @@ export default function TVChart(props: TVChartProps) {
       const y = yFor(lp);
       if (y >= -10 && y <= plotH + 10) {
         const isUp = lastCandle.close >= lastCandle.open;
-        lastTag = { y, price: lp, isUp };
-        ctx.save();
-        ctx.strokeStyle = isUp ? UP : DOWN;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([2, 3]);
-        ctx.beginPath();
-        ctx.moveTo(0, Math.round(y) + 0.5);
-        ctx.lineTo(plotW, Math.round(y) + 0.5);
-        ctx.stroke();
-        ctx.restore();
-
-        // pulsing dot at right edge of series
-        const xLast = clamp(xFor(candles.length - 1), 0, plotW - 1);
-        const pulse = (Math.sin(Date.now() / 380) + 1) / 2;
-        ctx.beginPath();
-        ctx.fillStyle = isUp ? 'rgba(8,153,129,0.25)' : 'rgba(242,54,69,0.25)';
-        ctx.arc(xLast, y, 4 + pulse * 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.fillStyle = isUp ? UP : DOWN;
-        ctx.arc(xLast, y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        if (settings.showPriceTag) lastTag = { y, price: lp, isUp };
+        if (settings.showLastPriceLine) {
+          ctx.save();
+          ctx.strokeStyle = isUp ? UP : DOWN;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(y) + 0.5);
+          ctx.lineTo(plotW, Math.round(y) + 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
@@ -1055,7 +1088,7 @@ export default function TVChart(props: TVChartProps) {
     }
 
     // timezone button bottom-right (on the time axis, like TradingView)
-    {
+    if (settings.showTimezone) {
       const tzLabel = `${(timezone.split('/').pop() ?? timezone).replace(/_/g, ' ')}`;
       ctx.font = '10px -apple-system, "Trebuchet MS", Arial, sans-serif';
       const tw = ctx.measureText(tzLabel).width + 18;
@@ -1069,7 +1102,7 @@ export default function TVChart(props: TVChartProps) {
     }
 
     // bar countdown on the time axis (TradingView style, right end)
-    if (replayActive) {
+    if (replayActive && settings.showCountdown) {
       const cd = `${String(Math.floor(countdown / 60)).padStart(2, '0')}:${String(
         Math.max(0, Math.floor(countdown % 60))
       ).padStart(2, '0')}`;
@@ -1085,17 +1118,29 @@ export default function TVChart(props: TVChartProps) {
 
     // ---------- crosshair ----------
     const hov = hover;
-    if (hov && hov.x < plotW && hov.y < plotH) {
+    if (hov && hov.x < plotW && hov.y < plotH && settings.crosshair !== 'none') {
       ctx.save();
       ctx.strokeStyle = 'rgba(178,181,190,0.45)';
       ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
+      if (settings.crosshair === 'dot') {
+        ctx.setLineDash([1, 3]);
+      } else {
+        ctx.setLineDash([4, 3]);
+      }
       ctx.beginPath();
-      ctx.moveTo(Math.round(hov.x) + 0.5, 0);
-      ctx.lineTo(Math.round(hov.x) + 0.5, plotH);
+      if (settings.crosshair === 'cross') {
+        ctx.moveTo(Math.round(hov.x) + 0.5, 0);
+        ctx.lineTo(Math.round(hov.x) + 0.5, plotH);
+      }
       ctx.moveTo(0, Math.round(hov.y) + 0.5);
       ctx.lineTo(plotW, Math.round(hov.y) + 0.5);
       ctx.stroke();
+      if (settings.crosshair === 'dot') {
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(178,181,190,0.9)';
+        ctx.arc(hov.x, hov.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
 
       // price tag
@@ -1166,7 +1211,7 @@ export default function TVChart(props: TVChartProps) {
     bars1m,
     activeBarIndex,
     progress,
-    showVolume,
+    settings,
     style,
     timezone,
     tf,
@@ -1195,7 +1240,7 @@ export default function TVChart(props: TVChartProps) {
     return () => cancelAnimationFrame(raf);
   }, [draw, hover, replayActive]);
 
-  // ---- Wheel zoom ----
+  // ---- Wheel: scroll through time (TradingView default), Ctrl/⌘ + wheel zooms at the cursor ----
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -1203,19 +1248,43 @@ export default function TVChart(props: TVChartProps) {
       e.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const x = clamp(e.clientX - rect.left, 0, plot.w);
+      const y = e.clientY - rect.top;
       const v = viewRef.current;
       const count = v.end - v.start;
-      const factor = e.deltaY > 0 ? 1.12 : 0.89;
-      const newCount = clamp(count * factor, MIN_BARS, MAX_BARS);
-      const frac = x / Math.max(1, plot.w);
-      const anchor = v.start + frac * count;
-      const newStart = anchor - frac * newCount;
-      setView({ start: newStart, end: newStart + newCount });
-      followRef.current = newStart + newCount >= candles.length + 4;
+      const barWpx = plot.w / Math.max(1, count);
+      const overPriceAxis = x > plot.w;
+      const zoom = e.ctrlKey || e.metaKey || settings.wheelMode === 'zoom';
+
+      if (overPriceAxis || (settings.autoscale === false && e.altKey)) {
+        // stretch the price scale
+        const f = Math.exp(-e.deltaY * 0.0016);
+        setPriceZoom((z) => clamp(z * f, 0.15, 12));
+        return;
+      }
+
+      if (zoom && y < plot.h) {
+        const factor = Math.exp(e.deltaY * 0.0018);
+        const newCount = clamp(count * factor, MIN_BARS, MAX_BARS);
+        const frac = x / Math.max(1, plot.w);
+        const anchor = v.start + frac * count;
+        const newStart = anchor - frac * newCount;
+        setView({ start: newStart, end: newStart + newCount });
+        followRef.current = newStart + newCount >= candles.length + 4;
+        return;
+      }
+
+      // free horizontal scroll through the whole series
+      const invert = settings.invertWheel ? -1 : 1;
+      const raw = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * invert;
+      const bars = (raw * 0.55) / Math.max(0.5, barWpx);
+      const newStart = v.start + bars;
+      const newEnd = v.end + bars;
+      setView({ start: newStart, end: newEnd });
+      followRef.current = newEnd >= candles.length + 4;
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, [plot.w, candles.length]);
+  }, [plot.w, plot.h, candles.length, settings.wheelMode, settings.invertWheel, settings.autoscale]);
 
   // ---- Pointer handlers ----
   const localPoint = ( e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1233,6 +1302,31 @@ export default function TVChart(props: TVChartProps) {
 
     if (y > plot.h && x > size.w - 150) {
       onTimezoneClick();
+      return;
+    }
+
+    // price axis drag = stretch / compress the price scale, time axis drag = zoom time
+    if (x > plot.w && y < plot.h) {
+      dragRef.current = {
+        kind: 'scale',
+        startX: x,
+        startY: y,
+        origStart: viewRef.current.start,
+        origEnd: viewRef.current.end,
+        origScaleShift: scaleShiftRef.current,
+        origEntry: priceZoomRef.current,
+      };
+      return;
+    }
+    if (y > plot.h && x < plot.w) {
+      dragRef.current = {
+        kind: 'timeStretch',
+        startX: x,
+        startY: y,
+        origStart: viewRef.current.start,
+        origEnd: viewRef.current.end,
+        origScaleShift: scaleShiftRef.current,
+      };
       return;
     }
 
@@ -1397,6 +1491,8 @@ export default function TVChart(props: TVChartProps) {
 
     if (!drag && !draftRef.current) {
       let cur = activeTool !== 'cursor' ? 'crosshair' : 'crosshair';
+      if (y > plot.h) cur = 'ew-resize';
+      else if (x > plot.w) cur = 'ns-resize';
       if (hitTestDrawing(x, y)) cur = 'move';
       else if (
         position &&
@@ -1417,6 +1513,19 @@ export default function TVChart(props: TVChartProps) {
         const newEnd = drag.origEnd - shift;
         setView({ start: newStart, end: newEnd });
         followRef.current = newEnd >= candles.length + 4;
+        if (!settings.autoscale) {
+          const g = geometryRef.current;
+          setScaleShift((drag.origScaleShift ?? 0) + (y - drag.startY) / Math.max(0.0001, g.pxPerPoint));
+        }
+      } else if (drag.kind === 'scale') {
+        const f = Math.exp(-(y - drag.startY) / 220);
+        setPriceZoom(clamp((drag.origEntry ?? 1) * f, 0.15, 12));
+      } else if (drag.kind === 'timeStretch') {
+        const count = drag.origEnd - drag.origStart;
+        const center = (drag.origStart + drag.origEnd) / 2;
+        const newCount = clamp(count * Math.exp(-(x - drag.startX) / 300), MIN_BARS, MAX_BARS);
+        setView({ start: center - newCount / 2, end: center + newCount / 2 });
+        followRef.current = false;
       } else if (drag.kind === 'handle' && drag.id) {
         const price = snapToTick(yToPrice(y));
         const time = xToTime(x);
@@ -1526,7 +1635,20 @@ export default function TVChart(props: TVChartProps) {
     finalizeDraft();
   };
 
-  const onDoubleClick = () => {
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (x > plot.w) {
+      setPriceZoom(1);
+      setScaleShift(0);
+      manualRangeRef.current = null;
+      return;
+    }
+    if (y > plot.h) {
+      resetView(candles.length);
+      return;
+    }
     resetView(candles.length);
   };
 
@@ -1588,55 +1710,48 @@ export default function TVChart(props: TVChartProps) {
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       />
-      {/* OHLC legend */}
-      <div className="pointer-events-none absolute left-3 top-2 flex flex-col gap-0.5 text-[12px] leading-5">
-        <div className="flex items-center gap-1.5">
-          <span className="font-bold text-[13px] text-[#d1d4dc]">NQ1!</span>
-          <span className="text-tv-muted">·</span>
-          <span className="text-tv-muted">CME_MINI</span>
-          <span className="text-tv-muted">·</span>
-          <span className="font-semibold text-[#d1d4dc]">{tf}</span>
-          <span className="text-tv-muted">·</span>
-          <span className="text-tv-muted">{style === 'candles' ? 'Candles' : style === 'hollow' ? 'Hollow candles' : style === 'bars' ? 'Bars' : style === 'line' ? 'Line' : 'Area'}</span>
-        </div>
-        {hoveredCandle && (
-          <div className="flex items-center gap-2 tabular-nums">
-            <span className="text-tv-muted">O</span>
-            <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}>
-              {formatNQPrice(hoveredCandle.open)}
-            </span>
-            <span className="text-tv-muted">H</span>
-            <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}>
-              {formatNQPrice(hoveredCandle.high)}
-            </span>
-            <span className="text-tv-muted">L</span>
-            <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}>
-              {formatNQPrice(hoveredCandle.low)}
-            </span>
-            <span className="text-tv-muted">C</span>
-            <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}>
-              {formatNQPrice(hoveredCandle.close)}
-            </span>
-            <span
-              style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}
-            >
-              {hoveredCandle.close >= hoveredCandle.open ? '+' : ''}
-              {(hoveredCandle.close - hoveredCandle.open).toFixed(2)} ({((
-                ((hoveredCandle.close - hoveredCandle.open) / hoveredCandle.open) *
-                100
-              ) || 0).toFixed(2)}
-              %)
-            </span>
-            <span className="text-tv-muted">Vol</span>
-            <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? UP : DOWN }}>
-              {(hoveredCandle.volume / 1000).toFixed(1)}K
-            </span>
+      {/* status line / OHLC legend */}
+      {settings.showLegend && (
+        <div className="pointer-events-none absolute left-3 top-2 flex flex-col gap-0.5 text-[12px] leading-[18px]">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[13px] font-bold text-[#d1d4dc]">NQ1!</span>
+            <span className="text-[#787b86]">·</span>
+            <span className="font-semibold text-[#d1d4dc]">{tf}</span>
+            <span className="text-[#787b86]">·</span>
+            <span className="text-[#787b86]">CME_MINI</span>
           </div>
-        )}
-        {hover && hoveredCandle && hover.x < plot.w && (
-          <div className="text-tv-muted tabular-nums">{formatFullTime(hoveredCandle.time, timezone)}</div>
-        )}
-      </div>
+          {hoveredCandle && (
+            <div className="flex items-center gap-1.5 tabular-nums">
+              <span className="text-[#787b86]">O</span>
+              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
+                {formatNQPrice(hoveredCandle.open)}
+              </span>
+              <span className="text-[#787b86]">H</span>
+              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
+                {formatNQPrice(hoveredCandle.high)}
+              </span>
+              <span className="text-[#787b86]">L</span>
+              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
+                {formatNQPrice(hoveredCandle.low)}
+              </span>
+              <span className="text-[#787b86]">C</span>
+              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
+                {formatNQPrice(hoveredCandle.close)}
+              </span>
+              <span style={{ color: hoveredCandle.close >= hoveredCandle.open ? settings.upColor : settings.downColor }}>
+                {hoveredCandle.close >= hoveredCandle.open ? '+' : ''}
+                {(hoveredCandle.close - hoveredCandle.open).toFixed(2)} (
+                {(((hoveredCandle.close - hoveredCandle.open) / hoveredCandle.open) * 100 || 0).toFixed(2)}%)
+              </span>
+            </div>
+          )}
+          {hover && hoveredCandle && hover.x < plot.w && (
+            <div className="text-[11px] text-[#787b86] tabular-nums">
+              {formatFullTime(hoveredCandle.time, timezone)}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Floating actions for selected drawing */}
       {selDrawing && (
