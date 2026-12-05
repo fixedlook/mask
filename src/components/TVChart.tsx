@@ -1636,7 +1636,9 @@ export default function TVChart(props: TVChartProps) {
         const newEnd = drag.origEnd - shift;
         setView({ start: newStart, end: newEnd });
         followRef.current = newEnd >= candles.length + 4;
-        if (!settings.autoscale) {
+        // Vertical drag is always live (and unlimited) — dragging up/down slides the price
+        // scale freely even with autoscale on, exactly like TradingView.
+        {
           const g = geometryRef.current;
           setScaleShift((drag.origScaleShift ?? 0) + (y - drag.startY) / Math.max(0.0001, g.pxPerPoint));
         }
