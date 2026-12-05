@@ -1034,7 +1034,7 @@ export default function TVChart(props: TVChartProps) {
       ctx.restore();
 
       const name = `${isBuy ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'limit' : 'stop'}`;
-      const anchorX = clamp(timeToX(ord.createdAt), 10, Math.max(10, plotW - 200));
+      const anchorX = 8;
       const box = tvOrderLabel(ctx, anchorX, y, String(ord.qty), name, color, BG);
       hotspotsRef.current.push({
         x: box.x0,
@@ -1066,28 +1066,26 @@ export default function TVChart(props: TVChartProps) {
       ctx.stroke();
       ctx.restore();
 
-      // TradingView position badge: filled qty chip + outlined PnL chip on the entry line
-      const qtyBox = tvBox(ctx, 0, yEntry, `${position.qty}`, sideColor, 'left', true, BG);
+      // TradingView position badge: filled qty chip + outlined P&L chip, pinned to the left
       const pnlText = `${upnl >= 0 ? '+' : '-'}${Math.abs(upnl).toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
-      })} usd`;
-      const pnlBox = tvBox(
+      })} USD`;
+      const qtyBox = tvQtyChip(ctx, 8, yEntry, `${position.qty}`, sideColor);
+      const pnlBox = tvPnlChip(
         ctx,
-        qtyBox.x0 + qtyBox.w - 3,
+        qtyBox.x0 + qtyBox.w - 2,
         yEntry,
         pnlText,
         sideColor,
-        'left',
-        false,
-        BG,
-        upnl >= 0 ? PROFIT : LOSS
+        upnl >= 0 ? PROFIT : LOSS,
+        BG
       );
       hotspotsRef.current.push({
         x: qtyBox.x0,
-        y: yEntry - 10,
-        w: qtyBox.w + pnlBox.w - 3,
-        h: 20,
+        y: yEntry - 11,
+        w: pnlBox.x0 + pnlBox.w - qtyBox.x0,
+        h: 22,
         action: 'closePosition',
       });
       axisTags.push({ y: yEntry, text: formatNQPrice(position.avgEntry), color: sideColor, filled: true });
@@ -2125,41 +2123,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-/** TradingView-style rounded label box: outlined (order) or filled (position qty). */
-function tvBox(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  text: string,
-  color: string,
-  align: 'left' | 'right',
-  filled: boolean,
-  bg: string,
-  fg?: string
-): { x0: number; w: number; h: number } {
-  ctx.font = SMALL_FONT;
-  const tw = ctx.measureText(text).width;
-  const padX = 8;
-  const w = Math.round(tw + padX * 2);
-  const h = 19;
-  const x0 = align === 'right' ? Math.round(x - w - 4) : Math.round(x + 4);
-  const y0 = Math.round(y - h / 2);
-  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
-  ctx.fillStyle = filled ? color : bg;
-  ctx.fill();
-  if (!filled) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-  ctx.fillStyle = filled ? '#ffffff' : fg ?? color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 0.5);
-  return { x0, w, h };
-}
-
-/** TradingView order label: `14 | Sell limit` in an outlined pill with a thin divider. */
+/** TradingView order label: square-ish left edge, pointed tab on the right, `14 | Sell limit`. */
 function tvOrderLabel(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -2169,21 +2133,36 @@ function tvOrderLabel(
   color: string,
   bg: string
 ): { x0: number; w: number; h: number } {
-  ctx.font = SMALL_FONT;
+  ctx.font = AXIS_FONT;
   const qw = ctx.measureText(qty).width;
   const nw = ctx.measureText(name).width;
-  const padX = 8;
-  const gap = 9;
-  const w = Math.round(padX * 2 + qw + gap * 2 + 1 + nw);
+  const padX = 7;
+  const gap = 6;
+  const tip = 8;
+  const r = 3;
   const h = 19;
-  const x0 = Math.round(clamp(x, 0, Math.max(0, 1e9)));
+  const w = Math.round(padX * 2 + qw + gap * 2 + 1 + nw + tip);
+  const x0 = Math.round(x);
   const y0 = Math.round(y - h / 2);
-  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
+  const x1 = x0 + w;
+  const bodyRight = x1 - tip;
+
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0);
+  ctx.lineTo(bodyRight, y0);
+  ctx.quadraticCurveTo(bodyRight + tip * 0.62, y0, x1, y0 + h / 2);
+  ctx.quadraticCurveTo(bodyRight + tip * 0.62, y0 + h, bodyRight, y0 + h);
+  ctx.lineTo(x0 + r, y0 + h);
+  ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+  ctx.lineTo(x0, y0 + r);
+  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+  ctx.closePath();
   ctx.fillStyle = bg;
   ctx.fill();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.stroke();
+
   ctx.fillStyle = color;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -2192,14 +2171,86 @@ function tvOrderLabel(
   const divX = Math.round(x0 + padX + qw + gap) + 0.5;
   ctx.strokeStyle = color;
   ctx.beginPath();
-  ctx.moveTo(divX, y0 + 5.5);
-  ctx.lineTo(divX, y0 + h - 5.5);
+  ctx.moveTo(divX, y0 + 4.5);
+  ctx.lineTo(divX, y0 + h - 4.5);
   ctx.stroke();
   ctx.fillText(name, x0 + padX + qw + gap * 2 + 1, ty);
   return { x0, w, h };
 }
 
-/** Price-axis tag for an order (outlined) or a position (filled), TradingView style. */
+/** Filled qty chip of the position badge — rounded on the left, flat where it meets the P&L chip. */
+function tvQtyChip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  qty: string,
+  color: string
+): { x0: number; w: number; h: number } {
+  ctx.font = AXIS_FONT;
+  const tw = ctx.measureText(qty).width;
+  const padX = 11;
+  const h = 22;
+  const r = 4;
+  const w = Math.round(tw + padX * 2);
+  const x0 = Math.round(x);
+  const y0 = Math.round(y - h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0);
+  ctx.lineTo(x0 + w, y0);
+  ctx.lineTo(x0 + w, y0 + h);
+  ctx.lineTo(x0 + r, y0 + h);
+  ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+  ctx.lineTo(x0, y0 + r);
+  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(qty, x0 + w / 2, y0 + h / 2 + 0.5);
+  return { x0, w, h };
+}
+
+/** Outlined P&L chip — flat on the left (tucked under the qty chip), rounded on the right. */
+function tvPnlChip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  border: string,
+  textColor: string,
+  bg: string
+): { x0: number; w: number; h: number } {
+  ctx.font = AXIS_FONT;
+  const tw = ctx.measureText(text).width;
+  const padX = 10;
+  const h = 19;
+  const r = 4;
+  const w = Math.round(tw + padX * 2);
+  const x0 = Math.round(x);
+  const y0 = Math.round(y - h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + w - r, y0);
+  ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+  ctx.lineTo(x0 + w, y0 + h - r);
+  ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+  ctx.lineTo(x0, y0 + h);
+  ctx.closePath();
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 0.5);
+  return { x0, w, h };
+}
+
+/** Price-axis tag for an order (outlined) or a position (filled) — square corners, full scale width. */
 function tvAxisTag(
   ctx: CanvasRenderingContext2D,
   plotW: number,
@@ -2213,7 +2264,9 @@ function tvAxisTag(
   const h = 19;
   const x0 = plotW + 1;
   const y0 = Math.round(y - h / 2);
-  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
+  ctx.beginPath();
+  ctx.rect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
+  ctx.closePath();
   ctx.fillStyle = filled ? color : bg;
   ctx.fill();
   ctx.strokeStyle = color;

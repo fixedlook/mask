@@ -70,14 +70,30 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance');
   const [settingsTabSignal, setSettingsTabSignal] = useState(0);
 
+  // Panels can be resized from 0 (fully collapsed) up to almost the whole window.
+  const orderPanelMax = () => Math.max(160, window.innerWidth - 200);
+  const bottomPanelMax = () => Math.max(80, window.innerHeight - 160);
   const [orderPanelW, setOrderPanelW] = useState<number>(() => {
     const v = Number(localStorage.getItem('nq-order-panel-w'));
-    return Number.isFinite(v) && v >= 200 ? v : 268;
+    return Number.isFinite(v) && localStorage.getItem('nq-order-panel-w') !== null
+      ? Math.max(0, Math.min(orderPanelMax(), v))
+      : 268;
   });
   const [bottomPanelH, setBottomPanelH] = useState<number>(() => {
     const v = Number(localStorage.getItem('nq-bottom-panel-h'));
-    return Number.isFinite(v) && v >= 120 ? v : 236;
+    return Number.isFinite(v) && localStorage.getItem('nq-bottom-panel-h') !== null
+      ? Math.max(0, Math.min(bottomPanelMax(), v))
+      : 236;
   });
+  // Keep the stored sizes sane when the window shrinks.
+  useEffect(() => {
+    const onResize = () => {
+      setOrderPanelW((w) => Math.min(w, orderPanelMax()));
+      setBottomPanelH((h) => Math.min(h, bottomPanelMax()));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     try {
@@ -1003,8 +1019,11 @@ export default function App() {
         <Resizer
           axis="x"
           title="Drag to resize the trading panel"
-          onMove={(clientX) => setOrderPanelW(Math.min(620, Math.max(220, window.innerWidth - clientX)))}
+          onMove={(clientX) =>
+            setOrderPanelW(Math.max(0, Math.min(orderPanelMax(), window.innerWidth - clientX)))
+          }
         />
+        {orderPanelW > 0 && (
         <OrderPanel
           width={orderPanelW}
           lastPrice={panel.price ?? livePrice}
@@ -1022,13 +1041,17 @@ export default function App() {
           onQtyChange={setOrderQty}
           disabled={!replayActive}
         />
+        )}
       </div>
 
       <Resizer
         axis="y"
         title="Drag to resize the bottom panel"
-        onMove={(clientY) => setBottomPanelH(Math.min(680, Math.max(120, window.innerHeight - clientY)))}
+        onMove={(clientY) =>
+          setBottomPanelH(Math.max(0, Math.min(bottomPanelMax(), window.innerHeight - clientY)))
+        }
       />
+      {bottomPanelH > 0 && (
       <BottomPanel
         height={bottomPanelH}
         open={bottomOpen}
@@ -1055,6 +1078,7 @@ export default function App() {
         onJumpToTrade={(t) => jumpToTs(t.exitTime, true)}
         tabSignal={bottomTabHint}
       />
+      )}
           <ReplayBar
             playing={playing}
             onPlayPause={startPlaying}
