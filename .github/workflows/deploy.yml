@@ -2,7 +2,7 @@ name: Deploy site to GitHub Pages
 
 on:
   push:
-    branches: [arena/1801d446-mask]
+    branches: [arena/1801d446-mask, main]
   workflow_dispatch:
 
 permissions:
