@@ -42,6 +42,9 @@ const BLUE = '#2962ff';
 const FONT_STACK =
   '-apple-system, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif';
 const AXIS_FONT = `12px ${FONT_STACK}`;
+// TradingView order colours: buy orders/long positions are blue, sell orders/short are red
+const ORDER_BUY = '#2962ff';
+const ORDER_SELL = '#f23645';
 const SMALL_FONT = `11px ${FONT_STACK}`;
 
 function isLight(hex: string): boolean {
@@ -301,6 +304,13 @@ export default function TVChart(props: TVChartProps) {
       ? { time: last.time, open: last.open, high: last.high, low: last.low, volume: last.volume }
       : null;
   }, [candles]);
+
+  // A view counts as "following" only while it sits on the live edge (TradingView behaviour):
+  // panning back in time OR scrolling ahead into empty space both stop the auto-follow.
+  const atLiveEdge = useCallback(
+    (end: number, len: number) => end >= len + 2 && end <= len + 12,
+    []
+  );
 
   const resetView = useCallback((len: number) => {
     const count = Math.min(DEFAULT_BARS, Math.max(MIN_BARS, len));
@@ -625,6 +635,9 @@ export default function TVChart(props: TVChartProps) {
     const GRID = settings.gridColor;
     const UP = settings.upColor;
     const DOWN = settings.downColor;
+    // P&L semantics must stay green / red even when the candles are monochrome
+    const PROFIT = '#089981';
+    const LOSS = '#f23645';
     const LIGHT = isLight(BG);
     const AXIS_TEXT = LIGHT ? '#131722' : '#b2b5be';
     const AXIS_MUTED = LIGHT ? '#5d606b' : '#787b86';
@@ -644,6 +657,8 @@ export default function TVChart(props: TVChartProps) {
 
     const plotW = plot.w;
     const plotH = plot.h;
+    // price-scale tags for orders / positions, flushed after the axis panel is painted
+    const axisTags: { y: number; text: string; color: string; filled: boolean }[] = [];
     if (candles.length === 0) return;
 
     // Patch the live (in-progress) candle using the intra-bar tick path
@@ -978,37 +993,64 @@ export default function TVChart(props: TVChartProps) {
       }
     }
 
-    // ---------- working orders ----------
+    // ---------- last price line ----------
+    const lastCandle = candles[candles.length - 1];
+    let lastTag: { y: number; price: number; isUp: boolean } | null = null;
+    if (lastCandle) {
+      const lp = livePrice ?? lastCandle.close;
+      const y = yFor(lp);
+      if (y >= -10 && y <= plotH + 10) {
+        const isUp = lastCandle.close >= lastCandle.open;
+        if (settings.showPriceTag) lastTag = { y, price: lp, isUp };
+        if (settings.showLastPriceLine) {
+          ctx.save();
+          ctx.strokeStyle = isUp ? UP : DOWN;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, Math.round(y) + 0.5);
+          ctx.lineTo(plotW, Math.round(y) + 0.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // ---------- working orders: TradingView-style dashed lines + outlined labels ----------
     for (const ord of workingOrders) {
       if (ord.status !== 'working') continue;
       const y = yFor(ord.price);
       if (y < -20 || y > plotH + 20) continue;
-      const color = '#2962ff';
+      const isBuy = ord.side === 'buy';
+      const color = isBuy ? ORDER_BUY : ORDER_SELL;
+      const yy = Math.round(y) + 0.5;
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
+      ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(0, Math.round(y) + 0.5);
-      ctx.lineTo(plotW, Math.round(y) + 0.5);
+      ctx.moveTo(0, yy);
+      ctx.lineTo(plotW, yy);
       ctx.stroke();
       ctx.restore();
-      const label = `${ord.side === 'buy' ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'LMT' : 'STP'} ${ord.qty}`;
-      drawPill(ctx, plotW - 6, y, label, 'rgba(41,98,255,0.92)', '#fff');
-      const tw = ctx.measureText(label).width;
+
+      const name = `${isBuy ? 'Buy' : 'Sell'} ${ord.type === 'limit' ? 'limit' : 'stop'}`;
+      const anchorX = clamp(timeToX(ord.createdAt), 10, Math.max(10, plotW - 200));
+      const box = tvOrderLabel(ctx, anchorX, y, String(ord.qty), name, color, BG);
       hotspotsRef.current.push({
-        x: plotW - 4 - tw - 20,
-        y: y - 9,
-        w: tw + 26,
-        h: 18,
+        x: box.x0,
+        y: y - 10,
+        w: box.w,
+        h: 20,
         action: 'cancelOrder',
         payload: ord.id,
       });
+      axisTags.push({ y, text: formatNQPrice(ord.price), color, filled: false });
     }
 
     // ---------- positions: entry / TP / SL ----------
     if (position) {
       const dirLong = position.side === 'long';
+      const sideColor = dirLong ? ORDER_BUY : ORDER_SELL;
       const unreal = (livePrice ?? position.avgEntry) - position.avgEntry;
       const upnl =
         (dirLong ? unreal : -unreal) * NQ_SPEC.pointValue * position.qty +
@@ -1016,32 +1058,46 @@ export default function TVChart(props: TVChartProps) {
 
       const yEntry = yFor(position.avgEntry);
       ctx.save();
-      ctx.strokeStyle = 'rgba(120,123,134,0.9)';
+      ctx.strokeStyle = sideColor;
       ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(0, Math.round(yEntry) + 0.5);
       ctx.lineTo(plotW, Math.round(yEntry) + 0.5);
       ctx.stroke();
       ctx.restore();
 
-      const entryLabel = `${position.qty} NQ · Entry ${formatNQPrice(position.avgEntry)}`;
-      drawPill(ctx, 0, yEntry, entryLabel, 'rgba(42,46,57,0.96)', '#d1d4dc', 'left');
-      const elw = ctx.measureText(entryLabel).width;
+      // TradingView position badge: filled qty chip + outlined PnL chip on the entry line
+      const qtyBox = tvBox(ctx, 0, yEntry, `${position.qty}`, sideColor, 'left', true, BG);
+      const pnlText = `${upnl >= 0 ? '+' : '-'}${Math.abs(upnl).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })} usd`;
+      const pnlBox = tvBox(
+        ctx,
+        qtyBox.x0 + qtyBox.w - 3,
+        yEntry,
+        pnlText,
+        sideColor,
+        'left',
+        false,
+        BG,
+        upnl >= 0 ? PROFIT : LOSS
+      );
       hotspotsRef.current.push({
-        x: -2,
-        y: yEntry - 9,
-        w: elw + 22,
-        h: 18,
+        x: qtyBox.x0,
+        y: yEntry - 10,
+        w: qtyBox.w + pnlBox.w - 3,
+        h: 20,
         action: 'closePosition',
       });
+      axisTags.push({ y: yEntry, text: formatNQPrice(position.avgEntry), color: sideColor, filled: true });
 
       if (position.tp !== null) {
         const yTp = yFor(position.tp);
         const tpPts = (position.tp - position.avgEntry) * (dirLong ? 1 : -1);
         const tpUsd = tpPts * NQ_SPEC.pointValue * position.qty;
         ctx.save();
-        ctx.strokeStyle = UP;
+        ctx.strokeStyle = PROFIT;
         ctx.lineWidth = 1;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
@@ -1050,7 +1106,7 @@ export default function TVChart(props: TVChartProps) {
         ctx.stroke();
         ctx.restore();
         const tpLabel = `${tpUsd >= 0 ? '+' : ''}$${Math.abs(tpUsd).toFixed(0)} · ${formatNQPrice(position.tp)}`;
-        drawPill(ctx, plotW, yTp, tpLabel, UP, '#fff', 'right', true);
+        drawPill(ctx, plotW, yTp, tpLabel, PROFIT, '#fff', 'right', true);
         const tw = ctx.measureText(tpLabel).width;
         hotspotsRef.current.push({
           x: plotW - tw - 20,
@@ -1060,6 +1116,7 @@ export default function TVChart(props: TVChartProps) {
           action: 'closeX',
           payload: 'tp',
         });
+        axisTags.push({ y: yTp, text: formatNQPrice(position.tp), color: PROFIT, filled: false });
       }
 
       if (position.sl !== null) {
@@ -1067,7 +1124,7 @@ export default function TVChart(props: TVChartProps) {
         const slPts = (position.sl - position.avgEntry) * (dirLong ? 1 : -1);
         const slUsd = slPts * NQ_SPEC.pointValue * position.qty;
         ctx.save();
-        ctx.strokeStyle = DOWN;
+        ctx.strokeStyle = LOSS;
         ctx.lineWidth = 1;
         ctx.setLineDash([5, 4]);
         ctx.beginPath();
@@ -1076,7 +1133,7 @@ export default function TVChart(props: TVChartProps) {
         ctx.stroke();
         ctx.restore();
         const slLabel = `${slUsd >= 0 ? '+' : '-'}$${Math.abs(slUsd).toFixed(0)} · ${formatNQPrice(position.sl)}`;
-        drawPill(ctx, plotW, ySl, slLabel, DOWN, '#fff', 'right', true);
+        drawPill(ctx, plotW, ySl, slLabel, LOSS, '#fff', 'right', true);
         const tw = ctx.measureText(slLabel).width;
         hotspotsRef.current.push({
           x: plotW - tw - 20,
@@ -1086,21 +1143,8 @@ export default function TVChart(props: TVChartProps) {
           action: 'closeX',
           payload: 'sl',
         });
+        axisTags.push({ y: ySl, text: formatNQPrice(position.sl), color: LOSS, filled: false });
       }
-
-      // live PnL badge above entry pill
-      const pnlLabel = `${position.side === 'long' ? 'Long' : 'Short'} ${position.qty}  ${
-        upnl >= 0 ? '+' : '-'
-      }$${Math.abs(upnl).toFixed(2)}`;
-      drawPill(
-        ctx,
-        plotW,
-        yEntry - 16,
-        pnlLabel,
-        upnl >= 0 ? 'rgba(8,153,129,0.95)' : 'rgba(242,54,69,0.95)',
-        '#fff',
-        'right'
-      );
     }
 
     // ---------- execution marks (TradingView-style buy / sell arrows) ----------
@@ -1153,37 +1197,15 @@ export default function TVChart(props: TVChartProps) {
       drawExecMark(timeToX(position.openedAt), position.avgEntry, position.side === 'long');
     }
 
-    // ---------- last price line ----------
-    const lastCandle = candles[candles.length - 1];
-    let lastTag: { y: number; price: number; isUp: boolean } | null = null;
-    if (lastCandle) {
-      const lp = livePrice ?? lastCandle.close;
-      const y = yFor(lp);
-      if (y >= -10 && y <= plotH + 10) {
-        const isUp = lastCandle.close >= lastCandle.open;
-        if (settings.showPriceTag) lastTag = { y, price: lp, isUp };
-        if (settings.showLastPriceLine) {
-          ctx.save();
-          ctx.strokeStyle = isUp ? UP : DOWN;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(0, Math.round(y) + 0.5);
-          ctx.lineTo(plotW, Math.round(y) + 0.5);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
-    }
-
     // ---------- axes chrome ----------
+    // The price scale shares the chart background — no grey column and no separator line
+    // between the candles and the numbers (TradingView's black theme has neither).
     ctx.fillStyle = BG;
     ctx.fillRect(plotW, 0, AXIS_W, h);
     ctx.fillRect(0, plotH, w, AXIS_H);
     ctx.strokeStyle = AXIS_LINE;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(plotW + 0.5, 0);
-    ctx.lineTo(plotW + 0.5, plotH);
     ctx.moveTo(0, plotH + 0.5);
     ctx.lineTo(w, plotH + 0.5);
     ctx.stroke();
@@ -1214,6 +1236,13 @@ export default function TVChart(props: TVChartProps) {
       if (x + ctx.measureText(tk.label).width / 2 > clockLeft - 4) continue;
       ctx.fillStyle = AXIS_TEXT;
       ctx.fillText(tk.label, x, plotH + 6);
+    }
+
+    // order / position tags on the price axis
+    for (const t of axisTags) {
+      if (t.y < 9 || t.y > plotH - 9) continue;
+      if (lastTag && Math.abs(t.y - lastTag.y) < 12) continue;
+      tvAxisTag(ctx, plotW, t.y, t.text, t.color, t.filled, BG);
     }
 
     // last price tag on the price axis (drawn after the axis panel so it stays visible)
@@ -1411,7 +1440,7 @@ export default function TVChart(props: TVChartProps) {
         const anchor = v.start + frac * count;
         const newStart = anchor - frac * newCount;
         setView({ start: newStart, end: newStart + newCount });
-        followRef.current = newStart + newCount >= candles.length + 4;
+        followRef.current = atLiveEdge(newStart + newCount, candles.length);
         return;
       }
 
@@ -1422,11 +1451,11 @@ export default function TVChart(props: TVChartProps) {
       const newStart = v.start + bars;
       const newEnd = v.end + bars;
       setView({ start: newStart, end: newEnd });
-      followRef.current = newEnd >= candles.length + 4;
+      followRef.current = atLiveEdge(newEnd, candles.length);
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, [plot.w, plot.h, candles.length, settings.wheelMode, settings.invertWheel, settings.autoscale]);
+  }, [plot.w, plot.h, candles.length, settings.wheelMode, settings.invertWheel, settings.autoscale, atLiveEdge]);
 
   // ---- Pointer handlers ----
   const localPoint = ( e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1654,7 +1683,7 @@ export default function TVChart(props: TVChartProps) {
         const newStart = drag.origStart - shift;
         const newEnd = drag.origEnd - shift;
         setView({ start: newStart, end: newEnd });
-        followRef.current = newEnd >= candles.length + 4;
+        followRef.current = atLiveEdge(newEnd, candles.length);
         // Vertical drag is always live (and unlimited) — dragging up/down slides the price
         // scale freely even with autoscale on, exactly like TradingView.
         {
@@ -2094,6 +2123,107 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, rr);
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
+}
+
+/** TradingView-style rounded label box: outlined (order) or filled (position qty). */
+function tvBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  align: 'left' | 'right',
+  filled: boolean,
+  bg: string,
+  fg?: string
+): { x0: number; w: number; h: number } {
+  ctx.font = SMALL_FONT;
+  const tw = ctx.measureText(text).width;
+  const padX = 8;
+  const w = Math.round(tw + padX * 2);
+  const h = 19;
+  const x0 = align === 'right' ? Math.round(x - w - 4) : Math.round(x + 4);
+  const y0 = Math.round(y - h / 2);
+  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
+  ctx.fillStyle = filled ? color : bg;
+  ctx.fill();
+  if (!filled) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.fillStyle = filled ? '#ffffff' : fg ?? color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 0.5);
+  return { x0, w, h };
+}
+
+/** TradingView order label: `14 | Sell limit` in an outlined pill with a thin divider. */
+function tvOrderLabel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  qty: string,
+  name: string,
+  color: string,
+  bg: string
+): { x0: number; w: number; h: number } {
+  ctx.font = SMALL_FONT;
+  const qw = ctx.measureText(qty).width;
+  const nw = ctx.measureText(name).width;
+  const padX = 8;
+  const gap = 9;
+  const w = Math.round(padX * 2 + qw + gap * 2 + 1 + nw);
+  const h = 19;
+  const x0 = Math.round(clamp(x, 0, Math.max(0, 1e9)));
+  const y0 = Math.round(y - h / 2);
+  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const ty = y0 + h / 2 + 0.5;
+  ctx.fillText(qty, x0 + padX, ty);
+  const divX = Math.round(x0 + padX + qw + gap) + 0.5;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(divX, y0 + 5.5);
+  ctx.lineTo(divX, y0 + h - 5.5);
+  ctx.stroke();
+  ctx.fillText(name, x0 + padX + qw + gap * 2 + 1, ty);
+  return { x0, w, h };
+}
+
+/** Price-axis tag for an order (outlined) or a position (filled), TradingView style. */
+function tvAxisTag(
+  ctx: CanvasRenderingContext2D,
+  plotW: number,
+  y: number,
+  text: string,
+  color: string,
+  filled: boolean,
+  bg: string
+) {
+  const w = AXIS_W - 2;
+  const h = 19;
+  const x0 = plotW + 1;
+  const y0 = Math.round(y - h / 2);
+  roundRect(ctx, x0 + 0.5, y0 + 0.5, w - 1, h - 1, 2);
+  ctx.fillStyle = filled ? color : bg;
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = filled ? '#ffffff' : color;
+  ctx.font = AXIS_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x0 + w / 2, y0 + h / 2 + 0.5);
 }
 
 function drawPill(
