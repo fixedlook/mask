@@ -33,6 +33,7 @@ interface Props {
   defaultQty: number;
   onQtyChange: (q: number) => void;
   disabled?: boolean;
+  width?: number;
 }
 
 const BUY = '#2962ff';
@@ -76,6 +77,7 @@ function OrderPanel({
   defaultQty,
   onQtyChange,
   disabled,
+  width,
 }: Props) {
   const [orderType, setOrderType] = useState<OrderType>('market');
   const [qty, setQty] = useState(defaultQty);
@@ -129,7 +131,10 @@ function OrderPanel({
     : 0;
 
   return (
-    <div className="flex w-[262px] flex-none flex-col border-l border-[#2a2e39] bg-[#1e222d] text-[#d1d4dc]">
+    <div
+      className="flex min-w-0 flex-none flex-col border-l border-[#2a2e39] bg-[#1e222d] text-[#d1d4dc]"
+      style={{ width: width ?? 262 }}
+    >
       {/* symbol header */}
       <div className="flex h-9 flex-none items-center justify-between border-b border-[#2a2e39] px-3">
         <div className="flex items-baseline gap-1.5">

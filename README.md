@@ -114,6 +114,9 @@ npm run site           # serves dist/ on http://0.0.0.0:8080
 `vite.config.ts` uses a relative `base`, so the same `dist/` works at the domain root, in the sandbox preview, and
 under a sub-path such as `https://<user>.github.io/mask/`.
 
-**.github/workflows/deploy.yml** builds and publishes `dist/` to GitHub Pages on every push to the working branch.
-GitHub Pages has to be enabled once for the repository (Settings → Pages → Source: *GitHub Actions*); on a private
-repository that requires a paid GitHub plan, otherwise make the repository public.
+**.github/workflows/deploy.yml** builds and publishes `dist/` to GitHub Pages on every push to `main`:
+**https://fixedlook.github.io/mask/**
+
+The repository is public and Pages is enabled with Source = *GitHub Actions*. The `github-pages` environment only
+allows deployments from `main` (Settings → Environments → github-pages → deployment branches), so land changes on
+`main` to publish them.

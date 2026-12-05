@@ -47,6 +47,7 @@ interface Props {
   onExportTrades: () => void;
   onJumpToTrade: (t: ClosedTrade) => void;
   tabSignal?: number;
+  height?: number;
 }
 
 const TABS: { id: Tab; label: string }[] = [
@@ -141,7 +142,7 @@ function BottomPanel(props: Props) {
   return (
     <div
       className="z-20 flex flex-none flex-col border-t border-tv-border bg-tv-panel text-[#d1d4dc]"
-      style={{ height: open ? 236 : 30 }}
+      style={{ height: open ? Math.max(120, props.height ?? 236) : 30 }}
     >
       <div className="flex h-[30px] flex-none items-center gap-0.5 border-b border-tv-border px-2">
         {TABS.map((t) => {

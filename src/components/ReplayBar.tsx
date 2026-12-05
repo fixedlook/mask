@@ -6,6 +6,8 @@ import {
   RotateCcw,
   Gauge,
   StepForward,
+  StepBack,
+  Rewind,
   GripVertical,
   FastForward,
 } from 'lucide-react';
@@ -15,6 +17,7 @@ interface Props {
   playing: boolean;
   onPlayPause: () => void;
   onStep: () => void;
+  onRewind: (n: number) => void;
   onJumpToCut: () => void;
   onJumpToEnd: () => void;
   speed: number;
@@ -25,6 +28,7 @@ interface Props {
   active: boolean;
   onToggleActive: () => void;
   progressPct: number;
+  defaultBottom?: number;
 }
 
 export const SPEEDS = [0.5, 1, 2, 4, 8, 16, 32, 64];
@@ -36,6 +40,7 @@ function ReplayBar({
   playing,
   onPlayPause,
   onStep,
+  onRewind,
   onJumpToCut,
   onJumpToEnd,
   speed,
@@ -46,6 +51,7 @@ function ReplayBar({
   active,
   onToggleActive,
   progressPct,
+  defaultBottom = 40,
 }: Props) {
   const [speedOpen, setSpeedOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -68,48 +74,73 @@ function ReplayBar({
     }
   }, [pos]);
 
-  // Keep the bar inside the chart when the window is resized
+  // Clamp a restored position into the current viewport on mount
+  React.useEffect(() => {
+    setPos((p) => {
+      if (!p) return p;
+      const root = rootRef.current;
+      if (!root) return p;
+      const r = root.getBoundingClientRect();
+      return {
+        x: clamp(p.x, 0, Math.max(0, window.innerWidth - r.width)),
+        y: clamp(p.y, 0, Math.max(0, window.innerHeight - r.height)),
+      };
+    });
+  }, []);
+
+  // Keep the bar inside the viewport when the window is resized
   React.useEffect(() => {
     const onResize = () =>
       setPos((p) => {
         if (!p) return p;
         const root = rootRef.current;
-        const pr = parentRect();
-        if (!root || !pr) return p;
+        if (!root) return p;
         const r = root.getBoundingClientRect();
         return {
-          x: clamp(p.x, 0, Math.max(0, pr.width - r.width)),
-          y: clamp(p.y, 0, Math.max(0, pr.height - r.height)),
+          x: clamp(p.x, 0, Math.max(0, window.innerWidth - r.width)),
+          y: clamp(p.y, 0, Math.max(0, window.innerHeight - r.height)),
         };
       });
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const parentRect = () => {
-    const parent = rootRef.current?.parentElement as HTMLElement | null;
-    return parent ? parent.getBoundingClientRect() : null;
+  // Hold-to-repeat for the rewind buttons
+  const repeatRef = React.useRef<number | null>(null);
+  const stopRepeat = () => {
+    if (repeatRef.current !== null) {
+      window.clearTimeout(repeatRef.current);
+      window.clearInterval(repeatRef.current);
+      repeatRef.current = null;
+    }
+  };
+  const startRepeat = (fn: () => void) => (e: React.PointerEvent) => {
+    e.preventDefault();
+    fn();
+    repeatRef.current = window.setTimeout(() => {
+      repeatRef.current = window.setInterval(fn, 90);
+    }, 320);
   };
 
   const startDrag = (e: React.PointerEvent) => {
     const root = rootRef.current;
-    const pr = parentRect();
-    if (!root || !pr) return;
+    if (!root) return;
     e.preventDefault();
     const r = root.getBoundingClientRect();
     dragRef.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
     setDragging(true);
-    setPos({ x: r.left - pr.left, y: r.top - pr.top });
+    setPos({ x: r.left, y: r.top });
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
 
   const moveDrag = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    const pr = parentRect();
-    if (!d || !pr) return;
+    if (!d) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     setPos({
-      x: clamp(e.clientX - pr.left - d.dx, 0, Math.max(0, pr.width - d.w)),
-      y: clamp(e.clientY - pr.top - d.dy, 0, Math.max(0, pr.height - d.h)),
+      x: clamp(e.clientX - d.dx, 0, Math.max(0, vw - d.w)),
+      y: clamp(e.clientY - d.dy, 0, Math.max(0, vh - d.h)),
     });
   };
 
@@ -121,11 +152,12 @@ function ReplayBar({
   return (
     <div
       ref={rootRef}
-      className="pointer-events-auto absolute z-30"
+      onPointerUp={stopRepeat}
+      className="pointer-events-auto fixed z-40"
       style={
         pos
           ? { left: pos.x, top: pos.y }
-          : { left: '50%', bottom: 10, transform: 'translateX(-50%)' }
+          : { left: '50%', bottom: defaultBottom, transform: 'translateX(-50%)' }
       }
     >
       <div
@@ -144,6 +176,26 @@ function ReplayBar({
           <GripVertical size={12} />
         </button>
 
+        <button
+          onPointerDown={startRepeat(() => onRewind(10))}
+          onPointerUp={stopRepeat}
+          onPointerLeave={stopRepeat}
+          onPointerCancel={stopRepeat}
+          className="grid h-7 w-7 place-items-center rounded text-[#b2b5be] hover:bg-[#2a2e39] hover:text-white"
+          title="Rewind 10 bars (hold to keep rewinding)"
+        >
+          <Rewind size={14} />
+        </button>
+        <button
+          onPointerDown={startRepeat(() => onRewind(1))}
+          onPointerUp={stopRepeat}
+          onPointerLeave={stopRepeat}
+          onPointerCancel={stopRepeat}
+          className="grid h-7 w-7 place-items-center rounded text-[#b2b5be] hover:bg-[#2a2e39] hover:text-white"
+          title="Rewind one bar (← or hold)"
+        >
+          <StepBack size={14} />
+        </button>
         <button
           onClick={onPlayPause}
           className="grid h-7 w-7 place-items-center rounded-full bg-[#2962ff] text-white transition hover:bg-[#1e53e5]"

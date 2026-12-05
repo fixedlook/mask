@@ -20,6 +20,7 @@ import TVChart from './components/TVChart';
 import TopToolbar from './components/TopToolbar';
 import DrawingSidebar from './components/DrawingSidebar';
 import ReplayBar from './components/ReplayBar';
+import Resizer from './components/Resizer';
 import OrderPanel from './components/OrderPanel';
 import BottomPanel from './components/BottomPanel';
 import { DataModal, GoToDateModal } from './components/Dialogs';
@@ -68,6 +69,30 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance');
   const [settingsTabSignal, setSettingsTabSignal] = useState(0);
+
+  const [orderPanelW, setOrderPanelW] = useState<number>(() => {
+    const v = Number(localStorage.getItem('nq-order-panel-w'));
+    return Number.isFinite(v) && v >= 200 ? v : 268;
+  });
+  const [bottomPanelH, setBottomPanelH] = useState<number>(() => {
+    const v = Number(localStorage.getItem('nq-bottom-panel-h'));
+    return Number.isFinite(v) && v >= 120 ? v : 236;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nq-order-panel-w', String(Math.round(orderPanelW)));
+    } catch {
+      /* ignore */
+    }
+  }, [orderPanelW]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('nq-bottom-panel-h', String(Math.round(bottomPanelH)));
+    } catch {
+      /* ignore */
+    }
+  }, [bottomPanelH]);
 
   const openSettings = useCallback((tab: SettingsTabId = 'appearance') => {
     setSettingsTab(tab);
@@ -395,6 +420,21 @@ export default function App() {
       stepBars(n);
     },
     [stepBars]
+  );
+
+  /** Move the replay cursor backwards (bar-accurate) without touching "Go to date". */
+  const rewindBars = useCallback(
+    (n: number) => {
+      if (bars1m.length === 0) return;
+      const cur = replayRef.current.barIndex + replayRef.current.progress;
+      const target = Math.max(0, Math.floor(cur) - n);
+      const progress = target <= 0 ? 0 : 0.999;
+      setPlaying(false);
+      setReplay({ barIndex: target, progress });
+      replayRef.current = { barIndex: target, progress };
+      setFollowNonce((v) => v + 1);
+    },
+    [bars1m.length]
   );
 
   const jumpToTs = useCallback(
@@ -769,12 +809,15 @@ export default function App() {
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepForward(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        rewindBars(e.shiftKey ? 10 : 1);
       }
       // eslint-disable-next-line
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stepForward]);
+  }, [stepForward, rewindBars]);
 
   const startPlaying = useCallback(() => {
     if (replayRef.current.barIndex >= bars1m.length - 1 && replayRef.current.progress >= 1) {
@@ -912,32 +955,6 @@ export default function App() {
             }}
           />
 
-          <ReplayBar
-            playing={playing}
-            onPlayPause={startPlaying}
-            onStep={() => stepForward(1)}
-            onJumpToCut={() => {
-              setPlaying(false);
-              setReplay({ barIndex: cutBarRef.current, progress: 0 });
-              replayRef.current = { barIndex: cutBarRef.current, progress: 0 };
-              setViewNonce((v) => v + 1);
-            }}
-            onJumpToEnd={() => {
-              setPlaying(false);
-              stepForward(10);
-            }}
-            speed={speed}
-            onSpeed={setSpeed}
-            time={currentTs}
-            timezone={timezone}
-            countdown={countdown}
-            active={replayActive}
-            onToggleActive={() => {
-              setPlaying(false);
-              setReplayActive((v) => !v);
-            }}
-            progressPct={progressPct}
-          />
 
           {/* timezone picker (bottom-right, TradingView style) */}
           {tzMenuOpen && (
@@ -983,7 +1000,13 @@ export default function App() {
           </div>
         </div>
 
+        <Resizer
+          axis="x"
+          title="Drag to resize the trading panel"
+          onMove={(clientX) => setOrderPanelW(Math.min(620, Math.max(220, window.innerWidth - clientX)))}
+        />
         <OrderPanel
+          width={orderPanelW}
           lastPrice={panel.price ?? livePrice}
           position={openPosition}
           workingOrders={workingOrders}
@@ -1001,7 +1024,13 @@ export default function App() {
         />
       </div>
 
+      <Resizer
+        axis="y"
+        title="Drag to resize the bottom panel"
+        onMove={(clientY) => setBottomPanelH(Math.min(680, Math.max(120, window.innerHeight - clientY)))}
+      />
       <BottomPanel
+        height={bottomPanelH}
         open={bottomOpen}
         onToggle={() => setBottomOpen((v) => !v)}
         position={openPosition}
@@ -1026,6 +1055,35 @@ export default function App() {
         onJumpToTrade={(t) => jumpToTs(t.exitTime, true)}
         tabSignal={bottomTabHint}
       />
+          <ReplayBar
+            playing={playing}
+            onPlayPause={startPlaying}
+            onStep={() => stepForward(1)}
+            onRewind={rewindBars}
+            onJumpToCut={() => {
+              setPlaying(false);
+              setReplay({ barIndex: cutBarRef.current, progress: 0 });
+              replayRef.current = { barIndex: cutBarRef.current, progress: 0 };
+              setViewNonce((v) => v + 1);
+            }}
+            onJumpToEnd={() => {
+              setPlaying(false);
+              stepForward(10);
+            }}
+            speed={speed}
+            onSpeed={setSpeed}
+            time={currentTs}
+            timezone={timezone}
+            countdown={countdown}
+            active={replayActive}
+            onToggleActive={() => {
+              setPlaying(false);
+              setReplayActive((v) => !v);
+            }}
+            progressPct={progressPct}
+            defaultBottom={bottomPanelH + 14}
+          />
+
 
       <GoToDateModal
         open={goToOpen}
