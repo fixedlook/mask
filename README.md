@@ -86,10 +86,11 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
 **Phone layout**
 - Under 900px the resizable desktop panels are gone: the chart is full-bleed and every control is frosted
   "liquid glass" — translucent fills, heavy backdrop blur, a bright top edge and a soft shadow.
-- Buy / sell bar on top (tap red to sell, blue to buy, the middle number cycles size) with a chevron that
-  collapses it entirely. Under it: the object counter on the left, and an up-chevron at the head of the price
-  column that steps the replay forward. The round arrow bottom-left steps back (and enters replay if needed).
-- Bottom bar: account chip, symbol, interval, then drawings / magnet / menu. `Drawings` and the analysis hub open
+- Buy / sell bar on top: draggable by its six-dot handle, red / blue pills showing the two levels 41.00 points
+  apart, a taller size box in the middle (distance above, quantity below) and an outlined `…` that hides it.
+  Under it: the object counter on the left and a chevron at the head of the price column that steps the replay
+  forward. The round arrow bottom-left steps back (and enters replay if needed).
+- Bottom bar: account chip, symbol, interval, then drawings / buy-sell toggle / menu. `Drawings` and the analysis hub open
   as sheets: tool cards, chart settings, chart type, interval, go-to-date, import, hide controls, replay controls
   (play, speed, jump) and paper trading (position + flatten, working orders + cancel, recent trades).
 

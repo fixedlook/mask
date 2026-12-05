@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   BarChart2,
@@ -14,7 +14,6 @@ import {
   MoreHorizontal,
   Pause,
   Pencil,
-  Pipette,
   Play,
   RotateCcw,
   Settings,
@@ -112,6 +111,34 @@ const CARD =
   'flex min-w-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-white/[0.06] bg-white/[0.055] px-1.5 py-3.5 text-center text-[11px] leading-tight text-[#d7dae2] transition-colors active:bg-white/[0.12]';
 const CARD_ON = 'border-[#2962ff]/70 bg-[#2962ff]/20';
 
+/** TV's two-chevron "trade" glyph from the bottom toolbar. */
+function TradeGlyph({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <g transform="rotate(45 12 12)">
+        <polyline points="5.5,8 9.5,12 5.5,16" />
+        <polyline points="11,8 15,12 11,16" />
+      </g>
+    </svg>
+  );
+}
+
+/** Drag handle: 2 x 3 dots. */
+function Dots({ size = 18 }: { size?: number }) {
+  const d = size / 3;
+  return (
+    <svg width={size * 0.72} height={size} viewBox="0 0 12 18" fill="currentColor">
+      {[3, 9, 15].map((cy) => (
+        <React.Fragment key={cy}>
+          <circle cx={3} cy={cy} r={1.6} />
+          <circle cx={9} cy={cy} r={1.6} />
+        </React.Fragment>
+      ))}
+      <title>drag</title>
+    </svg>
+  );
+}
+
 function price(p: number | null) {
   return p === null ? '—' : formatNQPrice(p);
 }
@@ -173,7 +200,36 @@ export default function MobileUI(props: MobileUIProps) {
   );
   const [chrome, setChrome] = useState(true);
   const [trade, setTrade] = useState(true);
+  const [tradePos, setTradePos] = useState<{ x: number; y: number } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   const close = () => setSheet(null);
+
+  const startTradeDrag = (e: React.PointerEvent) => {
+    const card = cardRef.current;
+    const bar = (e.currentTarget as HTMLElement).parentElement;
+    if (!card || !bar) return;
+    const cr = card.getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    dragRef.current = { dx: e.clientX - br.left, dy: e.clientY - br.top };
+    setTradePos({ x: br.left - cr.left, y: br.top - cr.top });
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const moveTradeDrag = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    const card = cardRef.current;
+    if (!d || !card) return;
+    const cr = card.getBoundingClientRect();
+    const maxX = 52;
+    const maxY = Math.max(0, cr.height - 60);
+    setTradePos({
+      x: Math.min(Math.max(0, e.clientX - cr.left - d.dx), maxX),
+      y: Math.min(Math.max(0, e.clientY - cr.top - d.dy), maxY),
+    });
+  };
+  const endTradeDrag = () => {
+    dragRef.current = null;
+  };
 
   const {
     objectCount,
@@ -228,43 +284,69 @@ export default function MobileUI(props: MobileUIProps) {
   return (
     <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#1f1f1f]">
       {/* black chart card with rounded bottom corners, exactly like TV mobile */}
-      <div className="relative min-h-0 w-full flex-1 overflow-hidden rounded-b-[14px] bg-black">
+      <div ref={cardRef} className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-b-[14px] bg-black">
         {props.chart}
 
         {/* ---------- floating chart chrome ---------- */}
         {chrome && (
           <div className="pointer-events-none absolute inset-0 z-20">
-            {/* buy / sell bar */}
+            {/* buy / sell bar — TV mobile: drag handle, red, size, blue, outlined more */}
             {trade ? (
-              <div className="pointer-events-auto absolute inset-x-4 top-[max(8px,env(safe-area-inset-top))] flex h-[43px] items-center gap-2 rounded-full px-1.5 shadow-[0_12px_34px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
-                style={{ background: 'rgba(255,255,255,0.09)', border: '1px solid rgba(255,255,255,0.14)' }}>
+              <div
+                className="pointer-events-auto absolute flex h-[48px] items-center gap-1 rounded-full px-1 backdrop-blur-xl"
+                style={{
+                  left: tradePos ? tradePos.x : 26,
+                  top: tradePos ? tradePos.y : 'max(8px,env(safe-area-inset-top))',
+                  width: 'calc(100% - 52px)',
+                  background: 'rgba(255,255,255,0.055)',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12)',
+                }}
+              >
+                <button
+                  onPointerDown={startTradeDrag}
+                  onPointerMove={moveTradeDrag}
+                  onPointerUp={endTradeDrag}
+                  onPointerCancel={endTradeDrag}
+                  className="grid h-[44px] w-[24px] flex-none touch-none place-items-center text-white/40 active:text-white/70"
+                  aria-label="Drag trade bar"
+                >
+                  <Dots size={17} />
+                </button>
+
                 <button
                   onClick={() => onMarket('sell')}
                   disabled={livePrice === null}
-                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-1 text-[15.5px] font-semibold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
+                  className="h-[32px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-1 text-[17px] font-bold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
                 >
-                  {livePrice === null ? 'SELL' : price(livePrice - 0.25)}
+                  {livePrice === null ? 'SELL' : price(livePrice - 20.5)}
                 </button>
+
                 <button
                   onClick={cycleQty}
-                  className="flex h-[31px] w-[62px] flex-none flex-col items-center justify-center rounded-[8px] bg-white/[0.12] text-white active:bg-white/[0.2]"
+                  className="flex h-[40px] w-[72px] flex-none flex-col items-center justify-center rounded-[9px] text-white active:bg-white/10"
+                  style={{ background: 'rgba(255,255,255,0.10)' }}
                 >
-                  <span className="text-[15px] font-semibold leading-none tabular-nums">{qty}</span>
-                  <span className="mt-[2px] text-[8px] uppercase tracking-wider text-white/50">qty</span>
+                  <span className="text-[12px] leading-none tabular-nums text-white/75">
+                    {livePrice === null ? '—' : '41.00'}
+                  </span>
+                  <span className="mt-[5px] text-[15px] font-semibold leading-none tabular-nums">{qty}</span>
                 </button>
+
                 <button
                   onClick={() => onMarket('buy')}
                   disabled={livePrice === null}
-                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-1 text-[15.5px] font-semibold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
+                  className="h-[32px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-1 text-[17px] font-bold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
                 >
-                  {livePrice === null ? 'BUY' : price(livePrice + 0.25)}
+                  {livePrice === null ? 'BUY' : price(livePrice + 20.5)}
                 </button>
+
                 <button
                   onClick={() => setTrade(false)}
                   aria-label="Hide buy and sell"
-                  className="grid h-[30px] w-[26px] flex-none place-items-center rounded-full text-white/70 active:bg-white/10"
+                  className="grid h-[30px] w-[30px] flex-none place-items-center rounded-full border-[1.5px] border-white/70 text-white active:bg-white/15"
                 >
-                  <ChevronUp size={15} strokeWidth={2.2} />
+                  <MoreHorizontal size={15} strokeWidth={2.6} />
                 </button>
               </div>
             ) : (
@@ -273,7 +355,7 @@ export default function MobileUI(props: MobileUIProps) {
                 aria-label="Show buy and sell"
                 className={`pointer-events-auto absolute right-3 top-[max(8px,env(safe-area-inset-top))] h-[38px] w-[38px] ${GLASS_BTN}`}
               >
-                <TrendingUp size={18} strokeWidth={1.8} />
+                <TradeGlyph size={19} />
               </button>
             )}
 
@@ -364,13 +446,13 @@ export default function MobileUI(props: MobileUIProps) {
             <Pencil size={21} strokeWidth={1.5} />
           </button>
           <button
-            onClick={onToggleMagnet}
+            onClick={() => setTrade((v) => !v)}
             className={`grid h-[42px] w-[40px] place-items-center rounded-full active:bg-white/10 ${
-              magnet ? 'text-[#2962ff]' : 'text-white/85'
+              trade ? 'text-white' : 'text-white/45'
             }`}
-            aria-label="Magnet"
+            aria-label="Buy and sell tools"
           >
-            <Pipette size={21} strokeWidth={1.5} />
+            <TradeGlyph size={21} />
           </button>
           <button
             onClick={() => setSheet('hub')}
