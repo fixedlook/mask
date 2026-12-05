@@ -83,6 +83,14 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
   MetaTrader, TopstepX layouts auto-detected) is parsed, persisted in IndexedDB and merged into the chart.
 - Export the trade log to CSV.
 
+**Phone layout**
+- Under 900px the resizable desktop panels are gone: the chart is full-bleed, TradingView-mobile style, with a
+  red / blue price pill on top (tap = market sell / buy, tap the middle to cycle size), a floating replay strip
+  (step back, play, speed + bar countdown, step forward) and a bottom bar with the account, symbol, interval and
+  the drawing / magnet / menu buttons.
+- `Drawings` and the analysis hub open as TV-style bottom sheets: tool cards, chart settings, chart type,
+  interval, go-to-date, data import, paper-trading position + working orders (cancel / flatten) and recent trades.
+
 ## Usage
 
 ```bash

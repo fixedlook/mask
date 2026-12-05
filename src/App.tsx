@@ -38,6 +38,8 @@ import { importCsvFile, loadAllData } from './engine/dataLoader';
 import { formatFullTime, TIMEZONES } from './engine/format';
 import { ChartSettings, loadSettings, saveSettings } from './chartSettings';
 import SettingsDialog, { SettingsTabId } from './components/SettingsDialog';
+import MobileUI from './components/MobileUI';
+import { useIsMobile } from './useIsMobile';
 
 const DEFAULT_BALANCE = 100000;
 const COMMISSION_PER_SIDE = 2.1;
@@ -143,6 +145,7 @@ export default function App() {
   const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([]);
   const [drawings, setDrawingsState] = useState<DrawingObject[]>([]);
   const [orderQty, setOrderQty] = useState(1);
+  const mobile = useIsMobile();
 
   // ---------- sessions ----------
   const [sessionId, setSessionId] = useState('');
@@ -870,6 +873,64 @@ export default function App() {
 
   const progressPct = bars1m.length ? ((replay.barIndex + replay.progress) / bars1m.length) * 100 : 0;
 
+  // single chart element, shared by the desktop layout and the phone shell
+  const chartEl = (
+      <TVChart
+        bars1m={bars1m}
+        preHistory1h={preHistory1h}
+        tf={tf}
+        style={style}
+        timezone={timezone}
+        replayActive={replayActive}
+        activeBarIndex={replay.barIndex}
+        progress={replay.progress}
+        drawings={hideAll ? [] : drawings}
+        setDrawings={setDrawings}
+        activeTool={activeTool}
+        onToolFinished={() => setActiveTool('cursor')}
+        position={openPosition}
+        workingOrders={workingOrders}
+        closedTrades={closedTrades}
+        onClosePosition={() => flatten()}
+        onModifyPosition={modifyPosition}
+        onRemoveBracket={removeBracket}
+        onCancelOrder={cancelOrder}
+        onMoveOrder={moveOrder}
+        onSetOrderQty={setOrderQtyById}
+        settings={mobile ? { ...chartSettings, showLegend: false } : chartSettings}
+        countdown={countdown}
+        livePrice={livePrice}
+        viewNonce={viewNonce}
+        followNonce={followNonce}
+        currentTs={currentTs}
+        rangeNonce={rangeNonce}
+        rangeSeconds={rangeSeconds}
+        magnet={magnet}
+        locked={locked}
+        onTimezoneClick={() => setTzMenuOpen((v) => !v)}
+        onOpenSettings={openSettings}
+        onPlaceLimit={(side, price) => placeOrder(side, 'limit', orderQty, snapToTick(price), null, null)}
+        onCreateOrderFromDrawing={(d) => {
+          const entry = d.entryPrice ?? d.points[0]?.price ?? livePrice ?? 0;
+          const qty = orderQty;
+          const isLong = (d.tpPrice ?? entry) > entry;
+          const sd = isLong ? 'buy' : 'sell';
+          if (d.tpPrice !== null && d.tpPrice !== undefined && d.slPrice !== null && d.slPrice !== undefined) {
+            const tpTicks = Math.round(Math.abs(d.tpPrice - entry) / NQ_SPEC.tickSize);
+            const slTicks = Math.round(Math.abs(entry - d.slPrice) / NQ_SPEC.tickSize);
+            placeOrder(
+              sd as OrderSide,
+              'limit',
+              qty,
+              snapToTick(entry),
+              tpTicks || null,
+              slTicks || null
+            );
+          }
+        }}
+      />
+  );
+
   if (loading) {
     return (
       <div className="flex h-screen w-screen flex-col items-center justify-center gap-3 bg-tv-bg text-[#d1d4dc]">
@@ -887,6 +948,125 @@ export default function App() {
       <div className="flex h-screen w-screen flex-col items-center justify-center gap-2 bg-tv-bg p-6 text-center text-[#d1d4dc]">
         <div className="text-[14px] font-semibold text-[#f23645]">Could not load market data</div>
         <div className="max-w-md text-[12px] text-tv-muted">{loadError}</div>
+      </div>
+    );
+  }
+
+  if (mobile) {
+    return (
+      <div
+        className="relative flex w-screen flex-col overflow-hidden bg-[#000000] font-sans text-[#d1d4dc]"
+        style={{ height: '100dvh' }}
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col pb-[calc(62px+env(safe-area-inset-bottom))]">
+          {chartEl}
+
+          {/* toasts */}
+          <div className="pointer-events-none absolute left-1/2 top-[104px] z-30 flex w-[88%] -translate-x-1/2 flex-col gap-1">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center gap-2 rounded-lg border border-[#2a2e39] bg-[#1e222d]/97 px-2.5 py-2 text-[11px] shadow-xl"
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    background: t.pnl === undefined ? '#2962ff' : t.pnl >= 0 ? '#089981' : '#f23645',
+                  }}
+                />
+                <span className="flex-1 text-[#d1d4dc]">{t.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <MobileUI
+          objectCount={drawings.length + workingOrders.length + (openPosition ? 1 : 0)}
+          livePrice={livePrice}
+          qty={orderQty}
+          onQty={setOrderQty}
+          onMarket={(side) => placeOrder(side, 'market', orderQty, null, null, null)}
+          position={openPosition}
+          workingOrders={workingOrders}
+          closedTrades={closedTrades}
+          balance={balance}
+          equity={equity}
+          unrealized={panel.unrealized}
+          onCancelOrder={cancelOrder}
+          onFlatten={flatten}
+          tf={tf}
+          onTf={setTf}
+          style={style}
+          onStyle={setStyle}
+          activeTool={activeTool}
+          onTool={setActiveTool}
+          magnet={magnet}
+          onToggleMagnet={() => setMagnet((v) => !v)}
+          locked={locked}
+          onToggleLock={() => setLocked((v) => !v)}
+          hideAll={hideAll}
+          onToggleHideAll={() => setHideAll((v) => !v)}
+          onClearDrawings={() => setDrawingsState([])}
+          replayActive={replayActive}
+          playing={playing}
+          speed={speed}
+          onSpeed={setSpeed}
+          countdown={countdown}
+          onToggleReplay={() => {
+            setPlaying(false);
+            setReplayActive((v) => !v);
+          }}
+          onPlayPause={startPlaying}
+          onStep={(n) => stepForward(n)}
+          onRewind={(n) => rewindBars(n)}
+          onJumpToCut={() => {
+            setPlaying(false);
+            setReplay({ barIndex: cutBarRef.current, progress: 0 });
+            replayRef.current = { barIndex: cutBarRef.current, progress: 0 };
+            setViewNonce((v) => v + 1);
+          }}
+          onJumpToEnd={() => {
+            setPlaying(false);
+            stepForward(10);
+          }}
+          onOpenSettings={() => openSettings('appearance')}
+          onOpenGoToDate={() => setGoToOpen(true)}
+          onOpenImport={() => setDataOpen(true)}
+          onResetView={() => setViewNonce((v) => v + 1)}
+        />
+
+        <GoToDateModal
+          open={goToOpen}
+          onClose={() => setGoToOpen(false)}
+          onJump={(ts) => jumpToTs(ts, true)}
+          minTs={bars1m[0]?.time ?? 0}
+          maxTs={bars1m[bars1m.length - 1]?.time ?? 0}
+          currentTs={currentTs}
+          timezone={timezone}
+          totalBars={bars1m.length}
+        />
+
+        <SettingsDialog
+          open={settingsOpen}
+          settings={chartSettings}
+          initialTab={settingsTab}
+          tabSignal={settingsTabSignal}
+          onClose={() => setSettingsOpen(false)}
+          onApply={(next) => setChartSettings(next)}
+        />
+
+        <DataModal
+          open={dataOpen}
+          onClose={() => setDataOpen(false)}
+          datasets={datasets}
+          onImport={handleImport}
+          onDeleteDataset={removeDataset}
+          bundledBars={bundled.bars}
+          bundledFrom={bundled.from}
+          bundledTo={bundled.to}
+          busy={importBusy}
+          timezone={timezone}
+        />
       </div>
     );
   }
@@ -939,60 +1119,7 @@ export default function App() {
         />
 
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <TVChart
-            bars1m={bars1m}
-            preHistory1h={preHistory1h}
-            tf={tf}
-            style={style}
-            timezone={timezone}
-            replayActive={replayActive}
-            activeBarIndex={replay.barIndex}
-            progress={replay.progress}
-            drawings={hideAll ? [] : drawings}
-            setDrawings={setDrawings}
-            activeTool={activeTool}
-            onToolFinished={() => setActiveTool('cursor')}
-            position={openPosition}
-            workingOrders={workingOrders}
-            closedTrades={closedTrades}
-            onClosePosition={() => flatten()}
-            onModifyPosition={modifyPosition}
-            onRemoveBracket={removeBracket}
-            onCancelOrder={cancelOrder}
-            onMoveOrder={moveOrder}
-            onSetOrderQty={setOrderQtyById}
-            settings={chartSettings}
-            countdown={countdown}
-            livePrice={livePrice}
-            viewNonce={viewNonce}
-            followNonce={followNonce}
-            currentTs={currentTs}
-            rangeNonce={rangeNonce}
-            rangeSeconds={rangeSeconds}
-            magnet={magnet}
-            locked={locked}
-            onTimezoneClick={() => setTzMenuOpen((v) => !v)}
-            onOpenSettings={openSettings}
-            onPlaceLimit={(side, price) => placeOrder(side, 'limit', orderQty, snapToTick(price), null, null)}
-            onCreateOrderFromDrawing={(d) => {
-              const entry = d.entryPrice ?? d.points[0]?.price ?? livePrice ?? 0;
-              const qty = orderQty;
-              const isLong = (d.tpPrice ?? entry) > entry;
-              const sd = isLong ? 'buy' : 'sell';
-              if (d.tpPrice !== null && d.tpPrice !== undefined && d.slPrice !== null && d.slPrice !== undefined) {
-                const tpTicks = Math.round(Math.abs(d.tpPrice - entry) / NQ_SPEC.tickSize);
-                const slTicks = Math.round(Math.abs(entry - d.slPrice) / NQ_SPEC.tickSize);
-                placeOrder(
-                  sd as OrderSide,
-                  'limit',
-                  qty,
-                  snapToTick(entry),
-                  tpTicks || null,
-                  slTicks || null
-                );
-              }
-            }}
-          />
+          {chartEl}
 
 
           {/* timezone picker (bottom-right, TradingView style) */}
