@@ -124,14 +124,14 @@ function TradeGlyph({ size = 22 }: { size?: number }) {
 }
 
 /** Drag handle: 2 x 3 dots. */
-function Dots({ size = 18 }: { size?: number }) {
-  const d = size / 3;
+function Dots() {
+  // measured off TV mobile: six 2pt dots, 6pt column pitch, 5pt row pitch
   return (
-    <svg width={size * 0.72} height={size} viewBox="0 0 12 18" fill="currentColor">
-      {[3, 9, 15].map((cy) => (
+    <svg width={8} height={12} viewBox="0 0 8 12" fill="currentColor">
+      {[1, 6, 11].map((cy) => (
         <React.Fragment key={cy}>
-          <circle cx={3} cy={cy} r={1.6} />
-          <circle cx={9} cy={cy} r={1.6} />
+          <circle cx={1} cy={cy} r={1} />
+          <circle cx={7} cy={cy} r={1} />
         </React.Fragment>
       ))}
       <title>drag</title>
@@ -146,7 +146,7 @@ function Dots({ size = 18 }: { size?: number }) {
 function FitText({
   text,
   className,
-  max = 19,
+  max = 16,
   min = 9,
 }: {
   text: string;
@@ -343,9 +343,9 @@ export default function MobileUI(props: MobileUIProps) {
               <div
                 className="pointer-events-auto absolute flex h-[44px] items-center gap-[4px] rounded-full"
                 style={{
-                  left: tradePos ? tradePos.x : 25,
+                  left: tradePos ? tradePos.x : 23,
                   top: tradePos ? tradePos.y : 'max(8px,env(safe-area-inset-top))',
-                  width: 'calc(100% - 52px)',
+                  width: 'calc(100% - 48px)',
                   background: 'rgba(255,255,255,0.12)',
                   border: '1px solid rgba(255,255,255,0.16)',
                   WebkitBackdropFilter: 'blur(20px) saturate(160%)',
@@ -359,16 +359,16 @@ export default function MobileUI(props: MobileUIProps) {
                   onPointerMove={moveTradeDrag}
                   onPointerUp={endTradeDrag}
                   onPointerCancel={endTradeDrag}
-                  className="grid h-full w-[28px] flex-none touch-none place-items-center pl-1.5 text-white/35 active:text-white/70"
+                  className="grid h-full w-[20px] flex-none touch-none place-items-center pl-1 text-white/35 active:text-white/70"
                   aria-label="Drag trade bar"
                 >
-                  <Dots size={16} />
+                  <Dots />
                 </button>
 
                 <button
                   onClick={() => onMarket('sell')}
                   disabled={livePrice === null}
-                  className="flex h-[31px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#f23645] font-bold text-white active:bg-[#d72b3a] disabled:opacity-50"
+                  className="flex h-[32px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#f23645] font-semibold text-white active:bg-[#d72b3a] disabled:opacity-50"
                 >
                   <FitText text={livePrice === null ? 'SELL' : price(livePrice - 20.5)} className="tabular-nums" />
                 </button>
@@ -380,13 +380,13 @@ export default function MobileUI(props: MobileUIProps) {
                 >
                   <span
                     className="font-semibold leading-none tabular-nums"
-                    style={{ fontSize: 'clamp(9px, 2.9vw, 11px)', color: 'rgba(255,255,255,0.86)' }}
+                    style={{ fontSize: 'clamp(9px, 2.8vw, 10.5px)', color: 'rgba(255,255,255,0.86)' }}
                   >
                     {livePrice === null ? '—' : '41.00'}
                   </span>
                   <span
                     className="flex w-[62px] items-center justify-center rounded-[9.5px] font-semibold leading-none tabular-nums active:bg-white/30"
-                    style={{ height: 19, background: 'rgba(255,255,255,0.19)', fontSize: 'clamp(11px, 3.6vw, 14px)' }}
+                    style={{ height: 19, background: 'rgba(255,255,255,0.19)', fontSize: 'clamp(11px, 3.8vw, 15px)' }}
                   >
                     {qty}
                   </span>
@@ -395,7 +395,7 @@ export default function MobileUI(props: MobileUIProps) {
                 <button
                   onClick={() => onMarket('buy')}
                   disabled={livePrice === null}
-                  className="flex h-[31px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#2962ff] font-bold text-white active:bg-[#1e53e5] disabled:opacity-50"
+                  className="flex h-[32px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#2962ff] font-semibold text-white active:bg-[#1e53e5] disabled:opacity-50"
                 >
                   <FitText text={livePrice === null ? 'BUY' : price(livePrice + 20.5)} className="tabular-nums" />
                 </button>
@@ -403,12 +403,12 @@ export default function MobileUI(props: MobileUIProps) {
                 <button
                   onClick={() => setTrade(false)}
                   aria-label="Hide buy and sell"
-                  className="grid h-full w-[28px] flex-none place-items-center text-white active:opacity-60"
+                  className="grid h-full w-[44px] flex-none place-items-center text-white active:opacity-60"
                 >
-                  <svg width="26" height="9" viewBox="0 0 26 9" fill="none" stroke="currentColor" strokeWidth="1.9">
-                    <circle cx="4.5" cy="4.5" r="3" />
-                    <circle cx="13" cy="4.5" r="3" />
-                    <circle cx="21.5" cy="4.5" r="3" />
+                  <svg width="22" height="6" viewBox="0 0 22 6" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <circle cx="3" cy="3" r="2.2" />
+                    <circle cx="11.1" cy="3" r="2.2" />
+                    <circle cx="19.2" cy="3" r="2.2" />
                   </svg>
                 </button>
               </div>
