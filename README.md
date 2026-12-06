@@ -85,7 +85,9 @@ tools and a persistent trade journal. Everything runs in the browser; there is n
 
 **Phone layout**
 - Under 900px the resizable desktop panels are gone: the chart is full-bleed and every control is frosted
-  "liquid glass" — translucent fills, heavy backdrop blur, a bright top edge and a soft shadow.
+  "liquid glass" — a white gradient fill, heavy backdrop blur, a bright top edge and a soft shadow.
+- Touch: one finger pans, **two fingers pinch to zoom** (and slide the window), tap the price column head to step
+  the replay forward, the round arrow to step back.
 - Buy / sell bar on top: draggable by its six-dot handle, red / blue pills showing the two levels 41.00 points
   apart, a taller size box in the middle (distance above, quantity below) and an outlined `…` that hides it.
   Under it: the object counter on the left and a chevron at the head of the price column that steps the replay

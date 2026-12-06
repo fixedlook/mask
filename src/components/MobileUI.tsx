@@ -105,7 +105,7 @@ const QTY_STEPS = [1, 2, 3, 5, 10, 20, 50];
 
 /** TradingView's "liquid glass": white at ~14% over the dark chrome, heavy blur, hairline white edge. */
 const GLASS =
-  'border border-white/[0.16] bg-white/[0.14] backdrop-blur-2xl shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.16)]';
+  'border border-white/[0.14] bg-[linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.08))] backdrop-blur-2xl shadow-[0_10px_26px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_-1px_0_rgba(255,255,255,0.04)]';
 const GLASS_BTN = `grid place-items-center rounded-full text-white transition-colors active:bg-white/[0.22] ${GLASS}`;
 const CARD =
   'flex min-w-0 flex-col items-center justify-center gap-2 rounded-[14px] border border-white/[0.06] bg-white/[0.055] px-1.5 py-3.5 text-center text-[11px] leading-tight text-[#d7dae2] transition-colors active:bg-white/[0.12]';
@@ -115,7 +115,7 @@ const CARD_ON = 'border-[#2962ff]/70 bg-[#2962ff]/20';
 function TradeGlyph({ size = 22 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-      <g transform="rotate(45 12 12)">
+      <g transform="rotate(-45 12 12)">
         <polyline points="5.5,8 9.5,12 5.5,16" />
         <polyline points="11,8 15,12 11,16" />
       </g>
@@ -293,14 +293,18 @@ export default function MobileUI(props: MobileUIProps) {
             {/* buy / sell bar — TV mobile: drag handle, red, size, blue, outlined more */}
             {trade ? (
               <div
-                className="pointer-events-auto absolute flex h-[48px] items-center gap-1 rounded-full px-1 backdrop-blur-xl"
+                className="pointer-events-auto absolute flex h-[48px] items-center gap-1 rounded-full px-1"
                 style={{
                   left: tradePos ? tradePos.x : 26,
                   top: tradePos ? tradePos.y : 'max(8px,env(safe-area-inset-top))',
                   width: 'calc(100% - 52px)',
-                  background: 'rgba(255,255,255,0.055)',
-                  border: '1px solid rgba(255,255,255,0.12)',
-                  boxShadow: '0 10px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12)',
+                  background:
+                    'linear-gradient(180deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.045) 55%, rgba(255,255,255,0.03) 100%)',
+                  border: '1px solid rgba(255,255,255,0.13)',
+                  WebkitBackdropFilter: 'blur(22px) saturate(170%)',
+                  backdropFilter: 'blur(22px) saturate(170%)',
+                  boxShadow:
+                    '0 14px 34px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(255,255,255,0.05)',
                 }}
               >
                 <button
@@ -324,13 +328,18 @@ export default function MobileUI(props: MobileUIProps) {
 
                 <button
                   onClick={cycleQty}
-                  className="flex h-[40px] w-[72px] flex-none flex-col items-center justify-center rounded-[9px] text-white active:bg-white/10"
-                  style={{ background: 'rgba(255,255,255,0.10)' }}
+                  className="flex h-[46px] w-[76px] flex-none flex-col items-center justify-end pb-[3px] text-white"
+                  aria-label="Edit size"
                 >
-                  <span className="text-[12px] leading-none tabular-nums text-white/75">
+                  <span className="mb-[3px] text-[12.5px] font-semibold leading-none tabular-nums text-white/85">
                     {livePrice === null ? '—' : '41.00'}
                   </span>
-                  <span className="mt-[5px] text-[15px] font-semibold leading-none tabular-nums">{qty}</span>
+                  <span
+                    className="flex h-[29px] w-[70px] items-center justify-center rounded-[10px] text-[15px] font-semibold leading-none tabular-nums active:bg-white/20"
+                    style={{ background: 'rgba(255,255,255,0.13)' }}
+                  >
+                    {qty}
+                  </span>
                 </button>
 
                 <button
@@ -344,14 +353,21 @@ export default function MobileUI(props: MobileUIProps) {
                 <button
                   onClick={() => setTrade(false)}
                   aria-label="Hide buy and sell"
-                  className="grid h-[30px] w-[30px] flex-none place-items-center rounded-full border-[1.5px] border-white/70 text-white active:bg-white/15"
+                  className="grid h-[40px] w-[30px] flex-none place-items-center text-white active:opacity-60"
                 >
-                  <MoreHorizontal size={15} strokeWidth={2.6} />
+                  <svg width="21" height="8" viewBox="0 0 21 8" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <circle cx="3.5" cy="4" r="2.3" />
+                    <circle cx="10.5" cy="4" r="2.3" />
+                    <circle cx="17.5" cy="4" r="2.3" />
+                  </svg>
                 </button>
               </div>
             ) : (
               <button
-                onClick={() => setTrade(true)}
+                onClick={() => {
+                  setTradePos(null);
+                  setTrade(true);
+                }}
                 aria-label="Show buy and sell"
                 className={`pointer-events-auto absolute right-3 top-[max(8px,env(safe-area-inset-top))] h-[38px] w-[38px] ${GLASS_BTN}`}
               >
@@ -446,7 +462,10 @@ export default function MobileUI(props: MobileUIProps) {
             <Pencil size={21} strokeWidth={1.5} />
           </button>
           <button
-            onClick={() => setTrade((v) => !v)}
+            onClick={() => {
+              setTradePos(null);
+              setTrade((v) => !v);
+            }}
             className={`grid h-[42px] w-[40px] place-items-center rounded-full active:bg-white/10 ${
               trade ? 'text-white' : 'text-white/45'
             }`}
