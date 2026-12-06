@@ -112,13 +112,12 @@ const CARD =
 const CARD_ON = 'border-[#2962ff]/70 bg-[#2962ff]/20';
 
 /** TV's two-chevron "trade" glyph from the bottom toolbar. */
-function TradeGlyph({ size = 22 }: { size?: number }) {
+function TradeGlyph() {
+  // TV's trade glyph: two rounded chevrons, 23 x 13, trailing each other up-right
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-      <g transform="rotate(-45 12 12)">
-        <polyline points="5.5,8 9.5,12 5.5,16" />
-        <polyline points="11,8 15,12 11,16" />
-      </g>
+    <svg width={23} height={13} viewBox="0 0 23 13" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M1.2 5.6 L6.2 10.6 L11.2 5.6" />
+      <path d="M11.8 2.2 L16.8 7.2 L21.8 2.2" />
     </svg>
   );
 }
@@ -341,7 +340,7 @@ export default function MobileUI(props: MobileUIProps) {
             {/* buy / sell bar — measured 1:1 off TV mobile: 44pt tall, 32pt side margins */}
             {trade ? (
               <div
-                className="pointer-events-auto absolute flex h-[44px] items-center gap-[4px] rounded-full"
+                className="pointer-events-auto absolute z-10 flex h-[44px] items-center gap-[4px] rounded-full"
                 style={{
                   left: tradePos ? tradePos.x : 23,
                   top: tradePos ? tradePos.y : 'max(8px,env(safe-area-inset-top))',
@@ -412,25 +411,14 @@ export default function MobileUI(props: MobileUIProps) {
                   </svg>
                 </button>
               </div>
-            ) : (
-              <button
-                onClick={() => {
-                  setTradePos(null);
-                  setTrade(true);
-                }}
-                aria-label="Show buy and sell"
-                className={`pointer-events-auto absolute right-3 top-[max(8px,env(safe-area-inset-top))] h-[38px] w-[38px] ${GLASS_BTN}`}
-              >
-                <TradeGlyph size={19} />
-              </button>
-            )}
+            ) : null}
 
             {/* object counter */}
             <button
               onClick={() => setSheet('hub')}
-              className="pointer-events-auto absolute left-2.5 top-[60px] flex h-[26px] items-center gap-1 rounded-[7px] border border-white/[0.18] bg-white/[0.05] px-1.5 text-[13.5px] text-white"
+              className="pointer-events-auto absolute left-2.5 top-[60px] flex h-[31px] items-center gap-[4px] rounded-[9px] border border-white/[0.18] bg-white/[0.05] px-[6px] text-[14px] font-medium text-white"
             >
-              <ChevronDown size={13} strokeWidth={2.2} />
+              <ChevronDown size={14} strokeWidth={2.2} />
               <span className="tabular-nums">{objectCount}</span>
             </button>
 
@@ -438,7 +426,7 @@ export default function MobileUI(props: MobileUIProps) {
             <button
               onClick={() => onStep(1)}
               aria-label="Step forward"
-              className={`pointer-events-auto absolute right-2.5 top-[56px] h-[40px] w-[40px] ${GLASS_BTN}`}
+              className={`pointer-events-auto absolute right-2.5 top-[max(8px,env(safe-area-inset-top))] h-[40px] w-[40px] ${GLASS_BTN}`}
             >
               <ChevronUp size={18} strokeWidth={2.2} />
             </button>
@@ -482,31 +470,31 @@ export default function MobileUI(props: MobileUIProps) {
       </div>
 
       {/* bottom chrome band (grey, glass pills) */}
-      <div className="flex flex-none items-center gap-3 px-[26px] pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
-        <div className={`flex h-[48px] min-w-0 flex-1 items-center ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
+      <div className="flex flex-none items-center gap-4 px-[32px] pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
+        <div className={`flex h-[46px] min-w-0 flex-1 items-center ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
              style={{ borderRadius: 999 }}>
           <button
             onClick={() => setSheet('paper')}
-            className="flex min-w-0 items-center gap-2.5 rounded-full active:opacity-70"
+            className="flex min-w-0 items-center gap-[7px] rounded-full active:opacity-70"
           >
-            <span className="grid h-[48px] w-[48px] flex-none place-items-center rounded-full bg-[#0091ba] text-[13px] font-semibold text-white">
+            <span className="grid h-[36px] w-[36px] flex-none place-items-center rounded-full bg-[#0091ba] text-[16.5px] font-semibold text-white">
               {Math.round(balance / 1000)}
             </span>
-            <span className="truncate text-[17px] font-semibold text-white">NQ1!</span>
+            <span className="truncate text-[19px] font-semibold text-white">NQ1!</span>
           </button>
           <button
             onClick={() => setSheet('tf')}
-            className="ml-auto flex-none rounded-full px-2 py-1.5 text-[17px] font-semibold uppercase text-[#dadada] active:bg-white/10"
+            className="ml-auto flex-none rounded-full pl-4 pr-[30px] py-1.5 text-[17px] font-medium uppercase text-[#dadada] active:bg-white/10"
           >
             {tf}
           </button>
         </div>
 
-        <div className={`flex h-[48px] flex-none items-center px-1.5 ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
+        <div className={`flex h-[46px] w-[140px] flex-none items-center ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
              style={{ borderRadius: 999 }}>
           <button
             onClick={() => setSheet('drawings')}
-            className="grid h-[42px] w-[40px] place-items-center rounded-full text-white/85 active:bg-white/10"
+            className="grid h-[46px] w-1/3 place-items-center rounded-full text-white/85 active:bg-white/10"
             aria-label="Drawings"
           >
             <Pencil size={21} strokeWidth={1.5} />
@@ -516,16 +504,16 @@ export default function MobileUI(props: MobileUIProps) {
               setTradePos(null);
               setTrade((v) => !v);
             }}
-            className={`grid h-[42px] w-[40px] place-items-center rounded-full active:bg-white/10 ${
+            className={`grid h-[46px] w-1/3 place-items-center rounded-full active:bg-white/10 ${
               trade ? 'text-white' : 'text-white/45'
             }`}
             aria-label="Buy and sell tools"
           >
-            <TradeGlyph size={21} />
+            <TradeGlyph />
           </button>
           <button
             onClick={() => setSheet('hub')}
-            className="grid h-[42px] w-[40px] place-items-center rounded-full text-white/85 active:bg-white/10"
+            className="grid h-[46px] w-1/3 place-items-center rounded-full text-white/85 active:bg-white/10"
             aria-label="Menu"
           >
             <MoreHorizontal size={21} strokeWidth={2} />
