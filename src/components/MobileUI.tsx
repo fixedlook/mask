@@ -5,7 +5,6 @@ import {
   CalendarDays,
   CandlestickChart,
   ChevronDown,
-  ChevronUp,
   Database,
   Eye,
   LineChart,
@@ -416,26 +415,28 @@ export default function MobileUI(props: MobileUIProps) {
             {/* object counter */}
             <button
               onClick={() => setSheet('hub')}
-              className="pointer-events-auto absolute left-2.5 top-[60px] flex h-[31px] items-center gap-[4px] rounded-[9px] border border-white/[0.18] bg-white/[0.05] px-[6px] text-[14px] font-medium text-white"
+              style={{ top: 'calc(max(8px, env(safe-area-inset-top)) + 46px)' }}
+              className="pointer-events-auto absolute left-[9px] flex h-[26px] items-center gap-[4px] rounded-[8px] border border-white/[0.18] bg-white/[0.05] px-[10px] text-[14px] text-white"
             >
-              <ChevronDown size={14} strokeWidth={2.2} />
+              <ChevronDown size={13} strokeWidth={2.2} />
               <span className="tabular-nums">{objectCount}</span>
             </button>
 
-            {/* forward: chevron at the head of the price column */}
+            {/* corner button, top-right of the chart (TV: 44pt circle at top 51 / right 9) */}
             <button
               onClick={() => onStep(1)}
               aria-label="Step forward"
-              className={`pointer-events-auto absolute right-2.5 top-[max(8px,env(safe-area-inset-top))] h-[40px] w-[40px] ${GLASS_BTN}`}
+              style={{ top: 'calc(max(8px, env(safe-area-inset-top)) + 43px)' }}
+              className={`pointer-events-auto absolute right-[9px] h-[44px] w-[44px] ${GLASS_BTN}`}
             >
-              <ChevronUp size={18} strokeWidth={2.2} />
+              <ChevronDown size={22} strokeWidth={2.2} />
             </button>
 
             {/* back: round arrow, bottom-left */}
             <button
               onClick={back}
               aria-label="Step back"
-              className={`pointer-events-auto absolute bottom-[92px] left-2.5 h-[46px] w-[46px] ${GLASS_BTN}`}
+              className={`pointer-events-auto absolute bottom-[76px] left-[6px] h-[44px] w-[44px] ${GLASS_BTN}`}
             >
               <Undo2 size={21} strokeWidth={2} />
             </button>
@@ -470,14 +471,14 @@ export default function MobileUI(props: MobileUIProps) {
       </div>
 
       {/* bottom chrome band (grey, glass pills) */}
-      <div className="flex flex-none items-center gap-4 px-[32px] pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
+      <div className="flex flex-none items-center gap-[15px] pl-[35px] pr-[29px] pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
         <div className={`flex h-[46px] min-w-0 flex-1 items-center ${GLASS_BTN.replace('grid place-items-center', 'flex')}`}
              style={{ borderRadius: 999 }}>
           <button
             onClick={() => setSheet('paper')}
             className="flex min-w-0 items-center gap-[7px] rounded-full active:opacity-70"
           >
-            <span className="grid h-[36px] w-[36px] flex-none place-items-center rounded-full bg-[#0091ba] text-[16.5px] font-semibold text-white">
+            <span className="grid h-[36px] w-[36px] flex-none place-items-center rounded-full bg-[#0091ba] text-[16.5px] font-bold leading-none text-white">
               {Math.round(balance / 1000)}
             </span>
             <span className="truncate text-[19px] font-semibold text-white">NQ1!</span>
