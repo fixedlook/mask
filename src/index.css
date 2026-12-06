@@ -75,4 +75,7 @@ select option {
 html,
 body {
   overscroll-behavior: none;
+  /* stop mobile Chrome/Safari font boosting from inflating our px-sized UI */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }

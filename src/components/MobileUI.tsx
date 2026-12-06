@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart2,
@@ -136,6 +136,54 @@ function Dots({ size = 18 }: { size?: number }) {
       ))}
       <title>drag</title>
     </svg>
+  );
+}
+
+/**
+ * Price label that shrinks itself until it fits the pill, so a browser that boosts text size
+ * (mobile Chrome/Android) can never turn it into "25,817…".
+ */
+function FitText({
+  text,
+  className,
+  max = 19,
+  min = 9,
+}: {
+  text: string;
+  className?: string;
+  max?: number;
+  min?: number;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const box = el?.parentElement;
+    if (!el || !box) return;
+    const apply = () => {
+      const avail = box.clientWidth - 8;
+      if (avail < 24) return;
+      let size = max;
+      el.style.fontSize = `${size}px`;
+      let guard = 0;
+      while (size > min && el.offsetWidth > avail && guard++ < 40) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    apply();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(apply);
+      ro.observe(box);
+    }
+    return () => ro?.disconnect();
+  }, [text, max, min]);
+
+  return (
+    <span ref={ref} className={`inline-block whitespace-nowrap ${className || ''}`}>
+      {text}
+    </span>
   );
 }
 
@@ -295,14 +343,14 @@ export default function MobileUI(props: MobileUIProps) {
               <div
                 className="pointer-events-auto absolute flex h-[44px] items-center gap-[4px] rounded-full"
                 style={{
-                  left: tradePos ? tradePos.x : 30,
+                  left: tradePos ? tradePos.x : 25,
                   top: tradePos ? tradePos.y : 'max(8px,env(safe-area-inset-top))',
-                  width: 'calc(100% - 58px)',
+                  width: 'calc(100% - 52px)',
                   background: 'rgba(255,255,255,0.12)',
                   border: '1px solid rgba(255,255,255,0.16)',
                   WebkitBackdropFilter: 'blur(20px) saturate(160%)',
                   backdropFilter: 'blur(20px) saturate(160%)',
-                  boxShadow: '0 12px 28px rgba(0,0,0,0.45)',
+                  boxShadow: '0 12px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)',
                 }}
               >
                 {/* six-dot drag handle */}
@@ -311,7 +359,7 @@ export default function MobileUI(props: MobileUIProps) {
                   onPointerMove={moveTradeDrag}
                   onPointerUp={endTradeDrag}
                   onPointerCancel={endTradeDrag}
-                  className="grid h-full w-[25px] flex-none touch-none place-items-center text-white/35 active:text-white/70"
+                  className="grid h-full w-[28px] flex-none touch-none place-items-center pl-1.5 text-white/35 active:text-white/70"
                   aria-label="Drag trade bar"
                 >
                   <Dots size={16} />
@@ -320,10 +368,9 @@ export default function MobileUI(props: MobileUIProps) {
                 <button
                   onClick={() => onMarket('sell')}
                   disabled={livePrice === null}
-                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#f23645] px-0.5 font-bold tabular-nums text-white active:bg-[#d72b3a] disabled:opacity-50"
-                  style={{ fontSize: 'clamp(14px, 4.85vw, 19px)' }}
+                  className="flex h-[31px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#f23645] font-bold text-white active:bg-[#d72b3a] disabled:opacity-50"
                 >
-                  {livePrice === null ? 'SELL' : price(livePrice - 20.5)}
+                  <FitText text={livePrice === null ? 'SELL' : price(livePrice - 20.5)} className="tabular-nums" />
                 </button>
 
                 <button
@@ -348,10 +395,9 @@ export default function MobileUI(props: MobileUIProps) {
                 <button
                   onClick={() => onMarket('buy')}
                   disabled={livePrice === null}
-                  className="h-[31px] min-w-0 flex-1 truncate rounded-full bg-[#2962ff] px-0.5 font-bold tabular-nums text-white active:bg-[#1e53e5] disabled:opacity-50"
-                  style={{ fontSize: 'clamp(14px, 4.85vw, 19px)' }}
+                  className="flex h-[31px] min-w-0 flex-1 items-center justify-center overflow-hidden rounded-full bg-[#2962ff] font-bold text-white active:bg-[#1e53e5] disabled:opacity-50"
                 >
-                  {livePrice === null ? 'BUY' : price(livePrice + 20.5)}
+                  <FitText text={livePrice === null ? 'BUY' : price(livePrice + 20.5)} className="tabular-nums" />
                 </button>
 
                 <button
