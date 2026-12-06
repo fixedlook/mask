@@ -240,6 +240,10 @@ export default function TVChart(props: TVChartProps) {
   const manualRangeRef = useRef<{ hi: number; lo: number } | null>(null);
 
   const draftRef = useRef<Draft | null>(null);
+  // --- two-finger pinch zoom (phones/tablets) ---
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; midX: number; anchor: number; count: number } | null>(null);
+
   const dragRef = useRef<
     | null
     | {
@@ -1608,6 +1612,21 @@ export default function TVChart(props: TVChartProps) {
       /* pointer capture unsupported */
     }
 
+    // Two fingers = pinch to zoom around the midpoint (and slide the window with it)
+    pointersRef.current.set(e.pointerId, { x, y });
+    if (pointersRef.current.size === 2) {
+      const [a, b] = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const midX = (a.x + b.x) / 2;
+      const v = viewRef.current;
+      const count = v.end - v.start;
+      const frac = clamp(midX, 0, plot.w) / Math.max(1, plot.w);
+      pinchRef.current = { dist, midX, anchor: v.start + frac * count, count };
+      dragRef.current = null;
+      draftRef.current = null;
+      return;
+    }
+
     if (y > plot.h && x > size.w - 150) {
       onTimezoneClick();
       return;
@@ -1832,6 +1851,21 @@ export default function TVChart(props: TVChartProps) {
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const { x, y } = localPoint(e);
+    if (pointersRef.current.has(e.pointerId)) pointersRef.current.set(e.pointerId, { x, y });
+
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      const [a, b] = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const midX = (a.x + b.x) / 2;
+      const newCount = clamp(pinch.count * (pinch.dist / dist), MIN_BARS, MAX_BARS);
+      const frac = clamp(midX, 0, plot.w) / Math.max(1, plot.w);
+      const newStart = pinch.anchor - frac * newCount;
+      setView({ start: newStart, end: newStart + newCount });
+      followRef.current = atLiveEdge(newStart + newCount, candles.length);
+      return;
+    }
+
     setHover({ x, y });
     setPointerPos({ x, y });
 
@@ -1954,6 +1988,8 @@ export default function TVChart(props: TVChartProps) {
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
     const { x, y } = localPoint(e);
     const drag = dragRef.current;
     dragRef.current = null;
@@ -2094,6 +2130,13 @@ export default function TVChart(props: TVChartProps) {
         onPointerUp={onPointerUp}
         onPointerLeave={() => {
           setHover(null);
+          dragRef.current = null;
+          pointersRef.current.clear();
+          pinchRef.current = null;
+        }}
+        onPointerCancel={() => {
+          pointersRef.current.clear();
+          pinchRef.current = null;
           dragRef.current = null;
         }}
         onDoubleClick={onDoubleClick}
